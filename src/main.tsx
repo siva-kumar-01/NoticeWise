@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LayoutDashboard,Megaphone,CalendarDays,History,Bookmark,Settings2,Settings as Gear,ArrowLeftRight,Search,Bell,ChevronDown,ArrowRight,Sparkles,Menu,X,Check,GraduationCap,Plus,Download,CalendarClock,SlidersHorizontal,TriangleAlert,Clock3,CheckCheck,CalendarCheck2,WifiOff,ChevronRight,UserRound} from 'lucide-react'
+import {LayoutDashboard,Megaphone,CalendarDays,History,Bookmark,Settings2,Settings as Gear,ArrowLeftRight,Search,Bell,ChevronDown,ArrowRight,Sparkles,Menu,X,Check,Plus,Download,CalendarClock,SlidersHorizontal,CheckCheck,WifiOff,UserRound} from 'lucide-react'
 import {categories,matches,upcoming,dueAt,needsAlert,isDone} from './domain.mjs'
 import {type Notice,type Profile,type State,type States,initialProfile,relative,save,load,studentSections,facultySections,full,exportNotice} from './model'
 import {Modal,Empty,DeadlineItem,NoticeCard,AskForm,Assistant,Detail} from './ui'
@@ -15,6 +15,7 @@ const isUnread=(n:Notice,states:States)=>(states[n.id]?.read??0)<n.version
 interface InstallPrompt extends Event{prompt:()=>Promise<void>}
 function App(){
  const [notices,setNotices]=useState<Notice[]>(()=>load('notices',[]))
+ const [personal,setPersonal]=useState<Notice[]>(()=>load('personal',[]))
  const [states,setStates]=useState<States>(()=>load('states',{}))
  const [profile,setProfile]=useState<Profile>(()=>load('profile',initialProfile))
  const [faculty,setFaculty]=useState(()=>load('faculty',false))
@@ -70,14 +71,14 @@ function App(){
  window.addEventListener('keydown',key);document.addEventListener('pointerdown',click)
  return ()=>{window.removeEventListener('keydown',key);document.removeEventListener('pointerdown',click)}
  },[])
- const list=faculty?notices:notices.filter(n=>matches(n,profile))
+ const list=faculty?notices:[...personal,...notices.filter(n=>matches(n,profile))].sort((a,b)=>b.created.localeCompare(a.created))
  const unread=list.filter(n=>isUnread(n,states))
  const future:Notice[]=upcoming(list,states,now)
  const thisWeek=future.filter(n=>dueAt(n)<now+7*86400000)
  const alerts=future.filter(n=>(states[n.id]?.lead??profile.lead)>=0&&dueAt(n)-now<=(states[n.id]?.lead??profile.lead)*60000)
  useEffect(()=>{
  if(faculty)return
- const pending=notices.filter(n=>matches(n,profile)&&needsAlert(n,states[n.id],profile.lead,now))
+ const pending=[...personal,...notices].filter(n=>matches(n,profile)&&needsAlert(n,states[n.id],profile.lead,now))
  if(!pending.length)return
  const changes:States={}
  pending.forEach(n=>{
@@ -90,7 +91,7 @@ function App(){
  })
  if(Object.keys(states).length)toast('Due soon · '+pending[0].title)
  setStates(s=>({...s,...changes}))
- },[notices,states,profile,now,faculty,toast])
+ },[notices,personal,states,profile,now,faculty,toast])
  function update(id:string,fields:State){setStates(prev=>({...prev,[id]:{...prev[id],...fields}}))}
  function navigate(next:string,cat='All',label='All'){
  setPage(next);setCategory(cat);setTab(label);setSearch('');setSort('Latest first');setPopup('');setDrawer(false);window.scrollTo(0,0)
@@ -103,11 +104,24 @@ function App(){
  function edit(n?:Notice){setEditing(n);setPopup('editor');setDrawer(false)}
  function ask(q:string){setQuestion(q);setPopup('ask')}
  function published(n:Notice){
+ if(n.personal){
+ const updated=[n,...personal.filter(p=>p.id!==n.id)]
+ if(!save('personal',updated)){toast('Storage full. Clear some browser space to save.');return}
+ setPersonal(updated);setNow(Date.now());update(n.id,{read:n.version})
+ navigate('Deadlines','All',dueAt(n)<=Date.now()?'Past due':'Upcoming');toast('Personal deadline saved')
+ return
+ }
  request.current++
  const data=[n,...notices.filter(item=>item.id!==n.id)]
  setNotices(data);save('notices',data);setNow(Date.now())
  navigate('Published');toast(n.version>1?'Revision published':'Notice published')
  refresh()
+ }
+ function removePersonal(n:Notice){
+ if(!n.personal)return
+ const updated=personal.filter(p=>p.id!==n.id)
+ if(!save('personal',updated))return toast('Could not update browser storage.')
+ setPersonal(updated);setPopup('');toast('Personal deadline removed')
  }
  function readAll(){
  const next={...states}
@@ -191,6 +205,7 @@ function App(){
  <section className="feed">
  <div className="feedHead">
  <h2>{contentTitle}</h2>
+ {timeline&&<button className="btn primary" onClick={()=>edit()}><Plus/>Add deadline</button>}
  {faculty&&!dashboard&&<button className="btn primary" onClick={()=>edit()}><Plus/>Create notice</button>}
  {!timeline&&!search.trim()&&<div className="popWrap filters"><button className={'btn outline '+(anyFilter?'filterActive':'')} onClick={()=>setPopup(popup==='filters'?'':'filters')} aria-expanded={popup==='filters'}><SlidersHorizontal/>Filter{anyFilter?' •':''}</button>
  {popup==='filters'&&<div className="popover filterMenu"><div className="row"><strong>Filter notices</strong><button className="link" onClick={()=>{setCategory('All');setSort('Latest first')}}>Reset</button></div>
@@ -220,7 +235,7 @@ function App(){
  {dashboard&&!faculty&&<aside className="rail">
  <section className="card upcoming">
  <div className="row railHead"><h2>Upcoming deadlines</h2><button className="link" onClick={()=>navigate('Deadlines')}>View all <ArrowRight/></button></div>
- {future.slice(0,3).map(n=><DeadlineItem key={n.id} n={n} open={()=>open(n)}/>)}
+ <div className="upcomingItems">{future.slice(0,3).map(n=><DeadlineItem key={n.id} n={n} open={()=>open(n)}/>)}</div>
  {!future.length&&<Empty label="No upcoming deadlines" description="You’re all caught up."/>}
  </section>
  <section className="card ask">
@@ -233,8 +248,8 @@ function App(){
  </div>
  </main>
  </div>
- {popup==='notice'&&selected&&<Modal title="Notice details" close={close} large><Detail n={selected} faculty={faculty} profile={profile} states={states} update={s=>update(selected.id,s)} edit={()=>edit(selected)}/></Modal>}
- {popup==='editor'&&<Modal title={editing?'Revise notice':'Create notice'} close={close} large><Editor existing={editing} profile={profile} published={published}/></Modal>}
+ {popup==='notice'&&selected&&<Modal title={selected.personal?'Personal deadline':'Notice details'} close={close} large><Detail n={selected} faculty={faculty} profile={profile} states={states} update={s=>update(selected.id,s)} edit={()=>edit(selected)} remove={()=>removePersonal(selected)}/></Modal>}
+ {popup==='editor'&&<Modal title={faculty?(editing?'Revise notice':'Create notice'):(editing?'Edit deadline':'Add deadline')} close={close} large><Editor items={faculty?notices:personal} personal={!faculty} existing={editing} profile={profile} published={published}/></Modal>}
  {popup==='settings'&&<Modal title="Settings" close={close}><Settings profile={profile} submit={p=>{setProfile(p);save('profile',p);close();toast('Settings saved')}}/></Modal>}
  {popup==='notifications'&&<Modal title="Notifications" close={close}><div className="dialogBody notifications">
  {alerts.length>0&&<><h3>Due soon</h3>{alerts.map(n=><button key={n.id} className="result" onClick={()=>open(n)}><strong>{n.title}</strong><span>{full(n.due)}</span></button>)}</>}

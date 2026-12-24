@@ -93,7 +93,8 @@ main{padding-top:21px}
 .layout{display:flex;flex-direction:column;gap:18px}
 .feed,.rail{width:100%}
 .rail{display:contents}
-.upcoming{order:-1;padding:15px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.upcoming{order:-1;padding:15px 16px;display:grid;gap:12px;width:100%}
+.upcomingItems{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
 .upcoming .railHead{grid-column:1/-1;margin:0}
 .upcoming .railHead h2{font-size:16.5px}
 .railHead .link svg,.task .endArrow{display:block}
@@ -136,8 +137,8 @@ main{padding-top:15px}
 .hero:after{background:linear-gradient(90deg,#e0f8ed 3%,#ddf8eb 40%,#e0f9efbb 57%,transparent 85%)}
 .hero,.tabs{margin-bottom:14px}
 .layout{gap:16px}
-.upcoming{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;position:relative;align-items:center;gap:15px;padding:48px 15px 15px;scroll-padding-left:15px}
-.upcoming .railHead{position:absolute;top:13px;left:15px;right:15px}
+.upcoming{display:flex;flex-direction:column;gap:14px;padding:13px 15px 15px}
+.upcomingItems{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;align-items:center;gap:15px}
 .upcoming .deadlineItem{min-width:calc(50% - 6px);width:auto;align-items:center;scroll-snap-align:start}
 .upcoming .deadlineText strong{font-size:11.8px;line-height:1.34}
 .upcoming .deadlineText .when{font-size:10px}

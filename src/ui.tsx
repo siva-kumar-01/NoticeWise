@@ -1,7 +1,7 @@
 import {useRef,useEffect,useState,type ReactNode} from 'react'
 import {ArrowRight,Bookmark,Clock3,X,Paperclip,Building2,UserRound,Flag,History,CalendarDays,Check,CalendarPlus,Bell,PenLine,ChevronRight,ChevronDown,Inbox,ArrowUp, Sparkles, CheckCircle2} from 'lucide-react'
 import {type Notice,type State,type States,type Profile,icons,relative,time,short,full,reminders,exportNotice} from './model'
-import {answer} from './intelligence.mjs'
+import {answer,latestChange} from './intelligence.mjs'
 import {audience,changed,dueAt,isDone} from './domain.mjs'
 
 export function Modal({title,close,children,large=false}:{title:string;close:()=>void;children:ReactNode;large?:boolean}){
@@ -58,7 +58,8 @@ function difference(key:string,v:unknown){
  if(!v)return 'None'
  return key==='due'?full(String(v)):String(v)
 }
-export function Detail({n,faculty,profile,states,update,edit}:{n:Notice;faculty:boolean;profile:Profile;states:States;update:(s:State)=>void;edit:()=>void}){
+export function Detail({n,faculty,profile,states,update,edit,remove}:{n:Notice;faculty:boolean;profile:Profile;states:States;update:(s:State)=>void;edit:()=>void;remove:()=>void}){
+ const [confirm,setConfirm]=useState(false)
  const state=states[n.id]||{}
  const done=isDone(n,states)
  const lead=state.lead??profile.lead
@@ -66,8 +67,8 @@ export function Detail({n,faculty,profile,states,update,edit}:{n:Notice;faculty:
  return <div className="dialogBody detail">
  <div className="row"><Badges n={n}/>{!faculty&&<button className={'icon '+(state.saved?'isSaved':'')} aria-label={state.saved?'Remove from saved':'Save notice'} title={state.saved?'Remove from saved':'Save notice'} onClick={()=>update({saved:!state.saved})}><Bookmark/></button>}</div>
  <h1>{n.title}</h1><p className="muted">{n.source} · {full(n.created)}</p>
- <p className="muted">{audience(n)}</p>
- <div className="intro">{n.summary}</div>
+ <p className="muted">{n.personal?'Stored in this browser':audience(n)}</p>
+ {n.summary!==n.title&&<div className="intro">{n.summary}</div>}
  {n.body!==n.summary&&<div className="detailsText">{n.body}</div>}
  {n.attachment&&<a href="/mid-semester.pdf" className="btn outline" download={n.attachment}><Paperclip/>{n.attachment}</a>}
  {n.due&&<div className="dueBox">
@@ -91,6 +92,7 @@ export function Detail({n,faculty,profile,states,update,edit}:{n:Notice;faculty:
  })}
  <p className="fine">Originally published {full(n.history[n.history.length-1].created)}</p></div>}
  {faculty&&<button className="btn primary" onClick={edit}><PenLine/>Revise notice</button>}
+ {n.personal&&(confirm?<div className="actions"><strong>Remove this deadline and its history?</strong><button className="btn outline" onClick={()=>setConfirm(false)}>Cancel</button><button className="btn error" onClick={remove}>Confirm removal</button></div>:<div className="actions split"><button className="btn outline" onClick={edit}><PenLine/>Edit deadline</button><button className="link" onClick={()=>setConfirm(true)}>Remove deadline</button></div>)}
  </div>
 }
 export function AskForm({ask,initial=''}:{ask:(q:string)=>void;initial?:string}){
@@ -106,7 +108,7 @@ export function Assistant({initial,list,states,open}:{initial:string;list:Notice
  <div className="actions">{['What’s due this week?','What changed?','Important notices'].map(t=><button className="btn outline" key={t} onClick={()=>setQ(t)}>{t}</button>)}</div>
  {q&&<><h3>{q}</h3><p className="smallTitle"><Sparkles/>{result.message}</p>
  {result.items.map((n:Notice)=><button key={n.id} className="result" onClick={()=>open(n)}><strong>{n.title} <ArrowRight size={15}/></strong>
- <span>{n.summary}</span>{n.due&&<b>Due {full(n.due)}</b>}</button>)}</>}
+ <span>{result.revised?latestChange(n):n.summary}</span>{n.due&&<b>Due {full(n.due)}</b>}</button>)}</>}
  <p className="fine">Answers use a local search of your notices. Open the source to confirm details.</p>
  </div>
 }

@@ -1,4 +1,4 @@
-import {upcoming,departments} from './domain.mjs'
+import {upcoming,departments,changed} from './domain.mjs'
 // Short labeled examples kept with the app so classification can run offline.
 const examples={
  Exams:['Exam timetable for mid semester examination hall tickets','Final exams schedule for theory papers and practical exam','Quiz assessment marks and results announced','Examinations seating plan and admit card for written test'],
@@ -33,6 +33,21 @@ export function draft(text){
  return {title,summary,body:text,category:predict(title+' '+text),department,year,important:/\b(urgent|important|mandatory)\b/i.test(text)}
 }
 
+// Match titles across new document imports without making a silent replacement.
+export function related(title,items){
+ const clean=s=>[...new Set(tokens(s).filter(w=>!['a','the','for','of','on','revised','revision','re','updated','update','urgent','extended','deadline','notice'].includes(w)))]
+ const a=clean(title)
+ if(a.length<2)return
+ const numbers=words=>words.filter(w=>/^\d+$/.test(w)).join(' ')
+ let best,threshold=.74
+ for(const n of items){
+  const b=clean(n.title)
+  if(numbers(a)!==numbers(b))continue
+  const similarity=2*a.filter(word=>b.includes(word)).length/(a.length+b.length)
+  if(similarity>threshold){threshold=similarity;best=n}
+ }
+ return best
+}
 export function answer(query,list,states){
  const q=query.toLowerCase()
  const future=upcoming(list,states)
@@ -57,6 +72,25 @@ export function answer(query,list,states){
  }).filter(r=>r.score).sort((a,b)=>b.score-a.score)
  if(ranked.length||!deadlines&&!revised)pool=ranked.map(r=>r.n)
  }
- const message=!pool.length?'I couldn’t find a match in your notices. Try a course name, “deadlines” or “revisions”.':revised?'These notices have changed. Open one to compare versions.':deadlines?'Here are your matching open deadlines.':'Here’s what I found in your notices.'
- return {message,items:pool.slice(0,5)}
+ let message='Here’s what I found in your notices.'
+ if(!pool.length)message='I couldn’t find a match in your notices. Try a course name, “deadlines” or “revisions”.'
+ else if(revised)message=pool.length+' notice'+(pool.length===1?' has':'s have')+' changed. Select one to compare versions.'
+ else if(deadlines){
+  const next=pool.reduce((a,b)=>Date.parse(a.due)<Date.parse(b.due)?a:b)
+  const time=new Date(next.due).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+  message=pool.length===1?next.title+' is due '+time+'.':'You have '+pool.length+' matching deadlines. '+next.title+' is first, on '+time+'.'
+ }else if(/^(where|how|what|which)\b/.test(q)&&terms.length){
+  const sentences=(pool[0].summary+' '+pool[0].body).split(/(?<=[.!?])\s+/)
+  const rank=t=>terms.filter(w=>t.toLowerCase().includes(w)).length+(/^where/.test(q)&&/\b(room|hall|block|desk|lab|venue|portal|centre)\b/i.test(t)?4:0)
+  message=sentences.sort((a,b)=>rank(b)-rank(a))[0].slice(0,300)
+ }
+ return {message,items:pool.slice(0,5),revised}
+}
+export function latestChange(n){
+ const previous=n.history[0]
+ if(!previous)return n.summary
+ const changes=changed(previous,n)
+ const format=t=>t?new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'no deadline'
+ if(previous.due!==n.due)return 'Deadline changed from '+format(previous.due)+' to '+format(n.due)+'.'
+ return 'Updated '+changes.map(c=>c.label.toLowerCase()).join(', ')+'. '+n.summary
 }

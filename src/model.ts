@@ -1,7 +1,7 @@
 import {BookOpen,GraduationCap,CalendarDays,BriefcaseBusiness,Megaphone} from 'lucide-react'
 import {calendar} from './domain.mjs'
 export interface Draft{title:string;summary:string;body:string;category:string;year:string;department:string;source:string;important:boolean;due:string}
-export interface Version extends Draft{id:string;version:number;created:string;attachment:string}
+export interface Version extends Draft{id:string;version:number;created:string;attachment:string;personal?:boolean}
 export interface Notice extends Version{history:Version[]}
 export interface State{read?:number;saved?:boolean;done?:string;lead?:number;alerted?:string}
 export type States=Record<string,State>

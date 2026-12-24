@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {openStore} from '../server/store.mjs'
 import {analyze} from '../src/analyze.mjs'
-import {answer,predict} from '../src/intelligence.mjs'
+import {answer,predict,related,latestChange} from '../src/intelligence.mjs'
 import {matches,changed,upcoming,needsAlert,calendar} from '../src/domain.mjs'
 const profile={department:'Computer Science',year:'3'}
 test('audiences intersect department and year with All as wildcard',()=>{
@@ -26,6 +26,19 @@ test('classifier assigns familiar unseen phrases and backs off for unknown text'
  assert.equal(predict('Summer internship drive for hiring'),'Placements')
  assert.equal(predict('mid semester examination schedule'),'Exams')
  assert.equal(predict('Xyz'),'General')
+})
+test('revision matching ignores revision labels but distinguishes numbered assignments',()=>{
+ const list=[{title:'DBMS Lab Assignment 4'}]
+ assert.equal(related('Revised: DBMS Lab Assignment 4 deadline',list),list[0])
+ assert.equal(related('DBMS Lab Assignment 5',list),undefined)
+ assert.equal(related('Lab',list),undefined)
+})
+test('a deadline answer reports a change from the most recent version',()=>{
+ const s=openStore(':memory:')
+ const n=s.list().find(n=>n.id==='dbms')
+ assert.match(latestChange(n),/Deadline changed from/)
+ assert.match(answer('When is DBMS due?',[n],{}).message,/DBMS Lab Assignment 4 is due/)
+ s.close()
 })
 test('extraction prefers submission deadline to circular date and suggests audience',()=>{
  const r=analyze('Subject: Project assignment\nDate: May 5, 2028\nComputer Science Year 3 students must submit by May 9, 2028 at 5 PM.',new Date(2028,3,1))
