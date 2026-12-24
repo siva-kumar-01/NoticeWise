@@ -1,13 +1,43 @@
-import {parse} from 'chrono-node'
-import {draft} from './intelligence.mjs'
-export function analyze(text,now=new Date()){
- const dates=parse(text,now,{forwardDate:true}).filter(r=>r.start.isCertain('day')||r.start.isCertain('weekday')).map(r=>{
- const context=text.slice(Math.max(0,r.index-60),r.index)
- const date=r.start.date()
- const assumed=!r.start.isCertain('hour')
- if(assumed)date.setHours(23,59,0,0)
- const rank=/\b(due|deadline|submit|by|before|closes|extended to|last date)\b[^.!\n]{0,38}$/i.test(context)?2:/date\s*:\s*$/i.test(context)?0:1
- return {iso:date.toISOString(),text:r.text,rank,assumed}
- }).sort((a,b)=>b.rank-a.rank)
- return {fields:{...draft(text),due:dates[0]?.iso||''},dates}
+import { parse } from 'chrono-node'
+import { draft } from './intelligence.mjs'
+export function analyze(text, now = new Date()) {
+  const parsed = parse(text, now, { forwardDate: true })
+  const dates = parsed
+    .flatMap((r, index) => {
+      if (!r.start.isCertain('day') && !r.start.isCertain('weekday')) return []
+      const context = text.slice(Math.max(0, r.index - 74), r.index)
+      const revision =
+        /\b(revised|rescheduled|extended|extension|new deadline|moved|postponed)\b[^.!\n]{0,50}$/i.test(
+          context,
+        )
+      const action = /\b(due|deadline|submit|by|before|closes|last date)\b[^.!\n]{0,38}$/i.test(context)
+      const header = /(?:^|\n)\s*(?:date|dated|issued|published)\s*(?:on)?\s*:?\s*$/i.test(context)
+      const rank = revision ? 4 : action ? 2 : header ? 0 : 1
+      const next = parsed[index + 1]
+      const values = r.end ? [r.start, r.end] : [r.start]
+      return values.map((value, pos) => {
+        const date = value.date()
+        let assumed = !value.isCertain('hour')
+        // Some notices separate the time with a word such as "by".
+        if (
+          assumed &&
+          next?.start.isCertain('hour') &&
+          !next.start.isCertain('day') &&
+          /^[ ,]*(?:by|before|at|until)?[ ,]*$/i.test(text.slice(r.index + r.text.length, next.index))
+        ) {
+          const time = next.start.date()
+          date.setHours(time.getHours(), time.getMinutes(), 0, 0)
+          assumed = false
+        }
+        if (assumed) date.setHours(23, 59, 0, 0)
+        return {
+          iso: date.toISOString(),
+          text: r.text,
+          rank: rank + (pos && rank >= 2 ? 1 : 0),
+          assumed,
+        }
+      })
+    })
+    .sort((a, b) => b.rank - a.rank)
+  return { fields: { ...draft(text), due: dates[0]?.rank ? dates[0].iso : '' }, dates }
 }

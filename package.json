@@ -12,6 +12,10 @@
     "build": "npm run check && vite build && node scripts/precache.mjs",
     "start": "node server/start.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:browser": "playwright test --reporter=list",
+    "evaluate": "node scripts/evaluate.mjs",
+    "format": "prettier --write src server scripts tests vite.config.mjs playwright.config.mjs",
+    "test:release": "node scripts/smoke.mjs",
     "release": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {

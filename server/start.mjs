@@ -1,2 +1,2 @@
-import {start} from './http.mjs'
-start(Number(process.env.PORT)||4173)
+import { start } from './http.mjs'
+start(Number(process.env.PORT) || 4173)
