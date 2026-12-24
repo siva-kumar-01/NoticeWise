@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+release/
+*.zip
+.env*
+*.log
+.tmp/
+coverage/
+test-results/
