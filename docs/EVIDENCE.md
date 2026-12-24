@@ -65,6 +65,12 @@ Screenshots were captured by the app tests using seeded fictional notices. Times
 | Faculty | [Editable document draft](screens/faculty.png) |
 | Student | [Deadline and revision history](screens/revision.png) |
 
-## Release boundary
+## Hosted release
 
-The ZIP needs Node.js 22.13+ and uses local SQLite. The role selector emulates the publishing and reading experiences. It provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The repository history and CI definition are local. No GitHub remote or public deployment was created.
+Commit 1ac6f3f added the private authenticated Worker, D1 migration and production browser scenario. The public Git history uses GitHub's no-reply address. The earlier commit IDs in this report refer to the original local history. The corresponding public IDs in order are 3cc3cdd, 7092fdb, 4b6e72b, c8098bd, 2d64395 and d5f3a2f. The file trees and commit messages were compared across histories.
+
+After adding authentication, 16 Node tests and six browser scenarios passed locally. The production scenario used a simulated trusted identity and SQLite adapter. It verified publication and reload, sign-out navigation, session expiry and exclusion of API responses from the offline cache. Sites confirmed a successful deployment, an owner-only policy and the live notice_versions table. No real user sessions or account details are included in this report.
+
+## Local release boundary
+
+The ZIP needs Node.js 22.13+ and uses local SQLite. The role selector emulates the publishing and reading experiences. It provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The GitHub repository contains the source and CI workflow. The separate hosted PWA requires owner sign-in.

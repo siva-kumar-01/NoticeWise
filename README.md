@@ -4,6 +4,12 @@
 
 NoticeWise is an installable academic notice board. Faculty can import a circular and check a suggested draft before publication. Students see notices for their department and year, compare revisions, add their own deadlines, and set reminders. The local release includes fictional sample data and requires no cloud credentials.
 
+## Private hosted app
+
+The hosted PWA uses managed ChatGPT sign-in on an owner-only Site. The owner starts in faculty view with an empty database. Choose **Create notice** to publish, then **Student preview** to check the audience. Use the account menu to sign out. A fresh launch requires a connection to verify the session. Public source access grants no access to the private workspace.
+
+The server validates the owner on every request, scopes notice history to the site-specific user ID and assigns the publisher from the verified identity. The browser keeps preferences and personal deadlines on the device. Shared announcements are stored in D1. The service worker excludes API responses from its asset cache. See [hosting and tests](docs/HOSTING.md).
+
 ![Student dashboard](docs/screens/dashboard.png)
 
 ## Run the packaged release
@@ -40,6 +46,7 @@ Development serves the React app on [port 5173](http://127.0.0.1:5173) and proxi
 npm test
 npm run evaluate
 npm run release
+npm run build:site
 npm run test:release
 npm start
 ```
@@ -58,7 +65,7 @@ With the server stopped or in another terminal, run `npx playwright install chro
 
 ## Scope and limits
 
-This release is a loopback-only demonstration. The role switch and student filters are for evaluation. The demo API returns the full fictional notice set. Anyone who can access the demo can change roles. Keep real student records out of it. A campus rollout needs institutional sign-in, server-enforced permissions and audiences, controlled data retention, HTTPS and a background delivery service.
+The downloadable local release is a loopback-only demonstration. The role switch and student filters are for evaluation. The demo API returns the full fictional notice set. Anyone who can access the demo can change roles. Keep real student records out of it. The hosted app is restricted to one owner. A campus rollout would require a roster with separate faculty and student permissions, server-side audience enforcement, controlled data retention and background delivery.
 
 Imported files stay in the browser. Reviewed text in a faculty announcement becomes part of the shared notice history when published. Imports accept up to 5 MB, 25 PDF pages and 16,000 characters of notice text. Scanned pages need text supplied separately. Review the suggested audience, date and summary, especially for numeric dates, tables and documents with several actions. Each notice tracks one deadline. Personal deadlines are specific to this browser and can be lost if its data is cleared.
 
