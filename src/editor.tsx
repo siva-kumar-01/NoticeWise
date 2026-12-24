@@ -1,0 +1,121 @@
+import {useState,useRef} from 'react'
+import {ArrowRight,FileUp,Sparkles,PenLine,Send,ArrowLeft,Users,CheckCircle2} from 'lucide-react'
+import {dateInput,full,blank,type Draft,type Notice,type Profile,initialProfile} from './model'
+import {categories,departments,years,matches,audience,changed} from './domain.mjs'
+import {readSource} from './import'
+import {LeadSelect} from './ui'
+
+function Fields({value,update,all=false}:{value:{department:string;year:string};update:(s:{department?:string;year?:string})=>void;all?:boolean}){
+ return <div className="fieldGrid">
+ <label>Department<select value={value.department} onChange={e=>update({department:e.target.value})}>
+ {all&&<option value="All">All departments</option>}{departments.map(d=><option key={d}>{d}</option>)}</select></label>
+ <label>Year<select value={value.year} onChange={e=>update({year:e.target.value})}>
+ {all&&<option value="All">All years</option>}{years.map(y=><option key={y} value={y}>Year {y}</option>)}</select></label>
+ </div>
+}
+export function Settings({profile,submit}:{profile:Profile;submit:(profile:Profile)=>void}){
+ const [p,set]=useState(profile)
+ const [error,setError]=useState('')
+ async function notifications(enabled:boolean){
+ setError('')
+ if(!enabled)return set({...p,system:false})
+ if(!('Notification'in window))return setError('This browser does not support system notifications. You can still export calendar reminders.')
+ const permission=await Notification.requestPermission()
+ if(permission==='granted')set({...p,system:true})
+ else setError('Allow notifications in your browser settings to enable system alerts.')
+ }
+ return <form className="dialogBody form" onSubmit={e=>{e.preventDefault();if(p.name.trim())submit({...p,name:p.name.trim()})}}>
+ <h3>Student profile</h3>
+ <label>Full name<input value={p.name} onChange={e=>set({...p,name:e.target.value})} maxLength={48} required/></label>
+ <Fields value={p} update={s=>set({...p,...s})}/>
+ <p className="fine">Your department and year determine which notices you receive on this device.</p>
+ <h3>Deadline reminders</h3>
+ <label>Default reminder<LeadSelect lead={p.lead} onChange={lead=>set({...p,lead})}/></label>
+ <label className="check"><input type="checkbox" checked={p.system} onChange={e=>notifications(e.target.checked)}/>Show system notifications while the app is open</label>
+ <p className="fine">The bell lists notices and reminders. Download a deadline to your calendar for reminders when NoticeWise is closed.</p>
+ {error&&<p className="error">{error}</p>}
+ <div className="row"><button type="button" className="link" onClick={()=>set(initialProfile)}>Use sample profile</button><button className="btn primary">Save settings</button></div>
+ </form>
+}
+export function Editor({existing,profile,published}:{existing?:Notice;profile:Profile;published:(n:Notice)=>void}){
+ const [stage,setStage]=useState(existing?'edit':'start')
+ const [form,setForm]=useState<Draft>(existing||blank)
+ const [source,setSource]=useState('')
+ const [name,setName]=useState('')
+ const [busy,setBusy]=useState(false)
+ const [message,setMessage]=useState('')
+ const [dates,setDates]=useState<{iso:string;assumed:boolean;text:string}[]>([])
+ const top=useRef<HTMLDivElement>(null)
+ const update=(data:Partial<Draft>)=>setForm(v=>({...v,...data}))
+ function move(next:string){setStage(next);setMessage('');top.current?.closest('dialog')?.scrollTo(0,0)}
+ async function upload(file:File){
+ setBusy(true);setMessage('')
+ try{
+ const content=(await readSource(file)).trim()
+ if(!content)throw Error('No text found. For a scanned document, paste the text instead.')
+ setName(file.name);setSource(content)
+ }catch(error){setMessage(error instanceof Error?error.message:'Unable to read this document. Paste its text below.')}
+ finally{setBusy(false)}
+ }
+ async function draft(){
+ if(!source.trim())return setMessage('Upload a document or paste the notice text first.')
+ setBusy(true)
+ try{
+ const {analyze}=await import('./analyze.mjs')
+ const result=analyze(source.trim())
+ setForm({...blank,...result.fields});setDates(result.dates);move('edit')
+ }catch{setMessage('Could not extract this notice. You can still write it manually.')}
+ finally{setBusy(false)}
+ }
+ async function publish(){
+ setBusy(true);setMessage('')
+ try{
+ const data={...form,id:existing?.id,version:existing?.version,history:undefined}
+ const response=await fetch('/api/notices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const result=await response.json()
+ if(!response.ok){setMessage(result.error||'Unable to publish.');return}
+ published({...result,history:existing?[existing,...existing.history]:[]})
+ }catch{setMessage('Cannot reach NoticeWise. Keep this window open and retry when connected.')}
+ finally{setBusy(false)}
+ }
+ const error=message&&<p role="alert" className="error">{message}</p>
+ return <div ref={top} className="dialogBody form">
+ {stage==='start'?<>
+ <h3>Start with an academic document</h3>
+ <p className="muted">Import text to suggest a title, summary, category, audience and deadline. The file stays on this device.</p>
+ <label className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(e.dataTransfer.files[0])upload(e.dataTransfer.files[0])}}>
+ <FileUp/><strong>{name||'Choose a file or drop it here'}</strong><span>PDF, DOCX, TXT or Markdown · Up to 5 MB</span>
+ <input type="file" disabled={busy} accept=".pdf,.docx,.txt,.md" onChange={e=>{if(e.target.files?.[0])upload(e.target.files[0]);e.target.value=''}}/>
+ </label>
+ <div className="row"><strong>Document text</strong><button className="link" onClick={()=>{setSource('Subject: Data Structures Lab Report\nComputer Science Year 3 students must submit their lab report by Friday at 5 PM. Include the output of your sorting algorithms and a short analysis of their time complexity. Upload a single PDF to the lab portal.');setName('');setMessage('')}}>Try sample</button></div>
+ <textarea rows={7} aria-label="Document text" value={source} placeholder="Or paste your notice here..." onChange={e=>setSource(e.target.value)}/>
+ {source.length>16000&&<p className="error">Shorten the text to 16,000 characters before drafting.</p>}
+ {error}
+ <div className="actions split"><button className="btn outline" disabled={busy} onClick={()=>{setForm({...blank,body:source.slice(0,16000)});move('edit')}}><PenLine/>Write manually</button>
+ <button className="btn primary" disabled={busy||source.length>16000} onClick={draft}><Sparkles/>{busy?'Reading…':'Generate draft'}</button></div>
+ </>:stage==='edit'?<form className="form" onSubmit={e=>{e.preventDefault();if([form.title,form.summary,form.body,form.source].some(x=>!x.trim()))return setMessage('Complete the required fields.');move('review')}}>
+ {source&&<div className="intro"><strong><Sparkles size={17}/> Draft suggestions</strong><br/>Check the extracted details before publishing. {dates.length>1?'Multiple dates found. Confirm the deadline below.':dates[0]?.assumed?'No time given. The suggestion uses 11:59 PM.':!dates.length?'No deadline found.':''}</div>}
+ <label>Notice title<input required maxLength={140} value={form.title} onChange={e=>update({title:e.target.value})}/></label>
+ <label>Summary<textarea rows={3} required maxLength={480} value={form.summary} onChange={e=>update({summary:e.target.value})}/></label>
+ <label>Full notice<textarea rows={5} required maxLength={16000} value={form.body} onChange={e=>update({body:e.target.value})}/></label>
+ <div className="fieldGrid"><label>Category<select value={form.category} onChange={e=>update({category:e.target.value})}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+ <label>Published by<input required maxLength={80} value={form.source} onChange={e=>update({source:e.target.value})}/></label></div>
+ <Fields all value={form} update={update}/>
+ <label>Deadline (optional)<input type="datetime-local" value={dateInput(form.due)} onChange={e=>update({due:e.target.value?new Date(e.target.value).toISOString():''})}/></label>
+ {dates.length>1&&<div className="actions">{dates.slice(0,6).map((d,i)=><button key={i} type="button" className="btn outline" onClick={()=>update({due:d.iso})}>{d.text}</button>)}</div>}
+ <label className="check"><input type="checkbox" checked={form.important} onChange={e=>update({important:e.target.checked})}/>Mark as important</label>
+ {error}
+ <div className="actions split">{!existing&&<button type="button" className="btn outline" onClick={()=>move('start')}><ArrowLeft/>Import</button>}<button className="btn primary">Review notice<ArrowRight/></button></div>
+ </form>:<>
+ <p className="smallTitle"><Users/>{audience(form)}</p>
+ <div className="intro">{matches(form,profile)?profile.name+' will see this notice.':'This notice is outside '+profile.name+'’s current audience.'}</div>
+ <h2>{form.title}</h2><p className="muted">{form.category} · {form.source}{form.important?' · Important':''}</p>
+ <p>{form.summary}</p><div className="detailsText">{form.body}</div>
+ <strong>{form.due?'Due '+full(form.due):'No deadline'}</strong>
+ {form.due&&Date.parse(form.due)<=Date.now()&&<p className="error">This date is in the past. No reminders will be sent.</p>}
+ {existing&&<p>Changed fields · {changed(existing,form).filter(c=>c.key!=='attachment').map(c=>c.label).join(', ')||'None'}</p>}
+ {error}
+ <div className="actions split"><button className="btn outline" disabled={busy} onClick={()=>move('edit')}><ArrowLeft/>Back to edit</button><button className="btn primary" disabled={busy} onClick={publish}>{existing?<CheckCircle2/>:<Send/>}{busy?'Publishing…':existing?'Publish revision':'Publish notice'}</button></div>
+ </>}
+ </div>
+}
