@@ -1,0 +1,47 @@
+NoticeWise verification on Windows, Node v26.13.1, npm 12.2.3
+
+npm notice run noticewise@1.0.0 test
+npm notice run node --test tests/*.test.mjs
+✔ audiences intersect department and year with All as wildcard (2.6168ms)
+✔ a stale edit cannot erase a revision, and an unchanged edit is rejected (60.7899ms)
+✔ classifier assigns familiar unseen phrases and backs off for unknown text (0.7428ms)
+✔ revision matching ignores revision labels but distinguishes numbered assignments (0.8316ms)
+✔ a deadline answer reports a change from the most recent version (5.9809ms)
+✔ extraction prefers submission deadline to circular date and suggests audience (114.7114ms)
+✔ relative deadlines and unknown deadlines (16.7103ms)
+✔ an extension uses the new date and retains both options for review (4.9079ms)
+✔ rescheduling reopens a completed deadline, sends only one reminder (0.8158ms)
+✔ calendar export uses stable ID, sequence and alarm and escapes control text (5.0312ms)
+✔ assistant scopes results to notices passed in (2.815ms)
+✔ a second client reads an acknowledged notice, edits conflict and invalid inputs fail (355.737ms)
+✔ a clean restart reads the same SQLite history (74.8622ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1851.5448
+
+
+node node_modules/@playwright/test/cli.js test --reporter=list
+[WebServer] (node:15548) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 5 tests using 1 worker
+
+(node:2904) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\app.spec.mjs:3:1 › desktop and mobile display, saved state and offline reload (5.7s)
+  ok 2 tests\app.spec.mjs:39:1 › student revision, deadline, search, settings and assistant (6.0s)
+  ok 3 tests\app.spec.mjs:66:1 › faculty imports a PDF, drafts, publishes, revises and switches back (6.1s)
+  ok 4 tests\app.spec.mjs:90:1 › personal import, reschedule and removal stay private to the student (6.1s)
+  ok 5 tests\app.spec.mjs:123:1 › matching circular links to an existing announcement and replaces its deadline (4.6s)
+
+  5 passed (32.1s)
+
+
+npm notice run noticewise@1.0.0 test:release
+npm notice run node scripts/smoke.mjs
+Extracted release served index, API and all production assets from a temporary folder without node_modules.
