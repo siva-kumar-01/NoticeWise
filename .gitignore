@@ -8,3 +8,4 @@ release/
 .tmp/
 coverage/
 test-results/
+.openai/

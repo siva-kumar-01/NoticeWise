@@ -10,6 +10,7 @@
     "dev": "node server/dev.mjs",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build && node scripts/precache.mjs",
+    "build:site": "npm run check && node scripts/site-build.mjs",
     "start": "node server/start.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test --reporter=list",

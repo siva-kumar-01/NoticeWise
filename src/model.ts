@@ -100,17 +100,24 @@ export function exportNotice(n: Notice, lead: number) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
+export const hosted = import.meta.env.MODE === 'hosted'
+let storagePrefix = 'nw-'
+export function selectAccount(id: string) {
+  storagePrefix = 'nw-user-' + encodeURIComponent(id) + ':'
+}
 export function load<T>(key: string, fallback: T): T {
+  if (hosted && key === 'notices') return fallback
   try {
-    const value = localStorage.getItem('nw-' + key)
+    const value = localStorage.getItem(storagePrefix + key)
     return value ? JSON.parse(value) : fallback
   } catch {
     return fallback
   }
 }
 export function save(key: string, value: unknown) {
+  if (hosted && key === 'notices') return true
   try {
-    localStorage.setItem('nw-' + key, JSON.stringify(value))
+    localStorage.setItem(storagePrefix + key, JSON.stringify(value))
     return true
   } catch {
     return false

@@ -1311,3 +1311,38 @@ textarea {
 .notifications .result + .result {
   margin-top: -7px;
 }
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.gate .card {
+  width: min(100%, 29rem);
+  overflow: hidden;
+  text-align: center;
+  padding: 0 2rem 2rem;
+}
+.gate .card::before {
+  display: block;
+  content: '';
+  height: 9rem;
+  background: url(/campus.webp) center/cover;
+  margin: 0 -2rem 1rem;
+}
+.gate .brand {
+  justify-content: center;
+}
+.gate h1 {
+  font-size: 1.6rem;
+}
+.gate p {
+  font-size: 16px;
+  color: var(--text);
+  margin: 1rem 0;
+}
+.gate .btn {
+  margin: 0.75rem auto 0;
+  width: 100%;
+  font-size: 1rem;
+}

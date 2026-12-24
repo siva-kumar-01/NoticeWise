@@ -39,6 +39,8 @@ import {
   facultySections,
   full,
   exportNotice,
+  hosted,
+  selectAccount,
 } from './model'
 import { Modal, Empty, DeadlineItem, NoticeCard, AskForm, Assistant, Detail } from './ui'
 import { Editor, Settings } from './editor'
@@ -68,12 +70,124 @@ const isUnread = (n: Notice, states: States) => (states[n.id]?.read ?? 0) < n.ve
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>
 }
-function App() {
+interface Owner {
+  id: string
+  role: 'owner'
+  name: string
+}
+function PrivateWorkspace() {
+  const [owner, setOwner] = useState<Owner>()
+  const [status, setStatus] = useState<'loading' | 'denied' | 'offline' | 'expired'>('loading')
+  useEffect(() => {
+    let active = true
+    const end = () => {
+      active = false
+      setOwner(undefined)
+      setStatus('expired')
+    }
+    const verify = async () => {
+      try {
+        const response = await fetch('/api/session', {
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+        })
+        if (!active) return
+        if (response.status === 403) {
+          setStatus('denied')
+          setOwner(undefined)
+          return
+        }
+        if (response.status === 401) return end()
+        if (!response.ok) throw Error()
+        const user = await response.json()
+        if (!active) return
+        if (!user.id || user.role !== 'owner' || !user.name) return end()
+        selectAccount(user.id)
+        setOwner(user)
+      } catch {
+        if (active) {
+          setStatus('offline')
+          setOwner(undefined)
+        }
+      }
+    }
+    const resume = () => {
+      if (document.visibilityState === 'visible') void verify()
+    }
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) void verify()
+    }
+    void verify()
+    window.addEventListener('online', resume)
+    window.addEventListener('pageshow', restore)
+    window.addEventListener('session-ended', end)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      active = false
+      window.removeEventListener('online', resume)
+      window.removeEventListener('pageshow', restore)
+      window.removeEventListener('session-ended', end)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [])
+  if (owner) return <App key={owner.id} owner={owner} />
+  return (
+    <main className="gate">
+      <section className="card">
+        <div className="brand">
+          <img src="/mark.svg" alt="" />
+          <span>
+            Notice<span>Wise</span>
+          </span>
+        </div>
+        <h1>
+          {status === 'loading'
+            ? 'Checking your account…'
+            : status === 'denied'
+              ? 'Private workspace'
+              : status === 'expired'
+                ? 'Sign in to continue'
+                : 'Reconnect to NoticeWise'}
+        </h1>
+        <p>
+          {status === 'loading'
+            ? 'Verifying access to your private workspace.'
+            : status === 'denied'
+              ? 'Only the owner can open this workspace. Sign in with the account used to deploy NoticeWise.'
+              : status === 'expired'
+                ? 'Your session ended. Sign in again to view your notices.'
+                : 'An online connection is required to verify this private workspace.'}
+        </p>
+        {status === 'offline' && (
+          <button className="btn primary" onClick={() => location.reload()}>
+            Retry
+          </button>
+        )}
+        {status === 'denied' ? (
+          <a className="btn primary" href="/signout-with-chatgpt?return_to=%2F" target="_top">
+            Switch account
+          </a>
+        ) : (
+          status !== 'loading' && (
+            <a className="btn primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">
+              Sign in with ChatGPT
+            </a>
+          )
+        )}
+      </section>
+    </main>
+  )
+}
+function App({ owner }: { owner?: Owner }) {
   const [notices, setNotices] = useState<Notice[]>(() => load('notices', []))
   const [personal, setPersonal] = useState<Notice[]>(() => load('personal', []))
   const [states, setStates] = useState<States>(() => load('states', {}))
-  const [profile, setProfile] = useState<Profile>(() => load('profile', initialProfile))
-  const [faculty, setFaculty] = useState(() => load('faculty', false))
+  const [profile, setProfile] = useState<Profile>(() => ({
+    ...load('profile', initialProfile),
+    ...(owner ? { name: owner.name } : {}),
+  }))
+  const [faculty, setFaculty] = useState<boolean>(() => load('faculty', !!owner))
   const [page, setPage] = useState('Dashboard')
   const [tab, setTab] = useState('All')
   const [category, setCategory] = useState('All')
@@ -102,8 +216,13 @@ function App() {
     try {
       const response = await fetch('/api/notices', {
         cache: 'no-store',
+        redirect: 'manual',
         signal: AbortSignal.timeout(9000),
       })
+      if (hosted && ([401, 403].includes(response.status) || response.type === 'opaqueredirect')) {
+        window.dispatchEvent(new Event('session-ended'))
+        return
+      }
       if (!response.ok) throw Error()
       const data: Notice[] = await response.json()
       if (number !== request.current) return
@@ -313,8 +432,14 @@ function App() {
               (deadlineTab === 'Completed' ? isDone(n, states) : !isDone(n, states) && dueAt(n) <= now),
           )
           .sort((a, b) => dueAt(b) - dueAt(a))
-  const name = faculty ? 'Dr. Priya Nair' : profile.name
-  const role = faculty ? 'Faculty' : 'Student'
+  const name = owner?.name || (faculty ? 'Dr. Priya Nair' : profile.name)
+  const role = owner
+    ? faculty
+      ? 'Owner · Faculty'
+      : 'Student preview'
+    : faculty
+      ? 'Faculty'
+      : 'Student'
   const anyFilter = category !== 'All' || sort !== 'Latest first'
   const close = () => setPopup('')
   const openSettings = () => {
@@ -385,7 +510,7 @@ function App() {
         </button>
         <button onClick={switchRole} className="switchRole">
           <ArrowLeftRight />
-          Switch to {faculty ? 'student' : 'faculty'}
+          {owner && faculty ? 'Student preview' : faculty ? 'Switch to student' : 'Switch to faculty'}
         </button>
       </nav>
     </>
@@ -442,7 +567,20 @@ function App() {
               aria-expanded={popup === 'account'}
               aria-label="Account menu"
             >
-              {faculty ? <span className="avatar">PN</span> : <img src="/aarav.webp" alt="" />}
+              {owner ? (
+                <span className="avatar">
+                  {name
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase()}
+                </span>
+              ) : faculty ? (
+                <span className="avatar">PN</span>
+              ) : (
+                <img src="/aarav.webp" alt="" />
+              )}
               <span className="who">
                 <b>{name}</b>
                 <span>{role}</span>
@@ -459,8 +597,22 @@ function App() {
                 </button>
                 <button onClick={switchRole}>
                   <ArrowLeftRight />
-                  Switch to {faculty ? 'student' : 'faculty'}
+                  {owner && faculty
+                    ? 'Student preview'
+                    : faculty
+                      ? 'Switch to student'
+                      : 'Switch to faculty'}
                 </button>
+                {owner && (
+                  <a
+                    className="btn outline"
+                    target="_top"
+                    href="/signout-with-chatgpt?return_to=%2F"
+                    onClick={() => window.dispatchEvent(new Event('session-ended'))}
+                  >
+                    Sign out
+                  </a>
+                )}
               </div>
             )}
           </div>
@@ -483,7 +635,7 @@ function App() {
                   {dayText()}
                 </div>
                 <h1>
-                  {greeting()}, {faculty ? 'Dr. Nair' : name.split(' ')[0]}!
+                  {greeting()}, {faculty && !owner ? 'Dr. Nair' : name.split(' ')[0]}!
                 </h1>
                 {faculty ? (
                   <button onClick={() => edit()} className="btn primary">
@@ -812,6 +964,6 @@ function App() {
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(hosted ? <PrivateWorkspace /> : <App />)
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Offline shell unavailable.'))

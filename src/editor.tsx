@@ -9,7 +9,16 @@ import {
   Users,
   CheckCircle2,
 } from 'lucide-react'
-import { dateInput, full, blank, type Draft, type Notice, type Profile, initialProfile } from './model'
+import {
+  dateInput,
+  full,
+  blank,
+  type Draft,
+  type Notice,
+  type Profile,
+  initialProfile,
+  hosted,
+} from './model'
 import { categories, departments, years, matches, audience, changed } from './domain.mjs'
 import { readSource } from './import'
 import { LeadSelect } from './ui'
@@ -71,11 +80,12 @@ export function Settings({ profile, submit }: { profile: Profile; submit: (profi
         if (p.name.trim()) submit({ ...p, name: p.name.trim() })
       }}
     >
-      <h3>Student profile</h3>
+      <h3>{hosted ? 'Student preview' : 'Student profile'}</h3>
       <label>
         Full name
         <input
           value={p.name}
+          readOnly={hosted}
           onChange={(e) => set({ ...p, name: e.target.value })}
           maxLength={48}
           required
@@ -100,9 +110,11 @@ export function Settings({ profile, submit }: { profile: Profile; submit: (profi
       </p>
       {error && <p className="error">{error}</p>}
       <div className="row">
-        <button type="button" className="link" onClick={() => set(initialProfile)}>
-          Use sample profile
-        </button>
+        {!hosted && (
+          <button type="button" className="link" onClick={() => set(initialProfile)}>
+            Use sample profile
+          </button>
+        )}
         <button className="btn primary">Save settings</button>
       </div>
     </form>
@@ -123,7 +135,8 @@ export function Editor({
 }) {
   const [existing, setExisting] = useState(original)
   const [stage, setStage] = useState(original ? 'edit' : 'start')
-  const [form, setForm] = useState<Draft>(existing || blank)
+  const empty = hosted ? { ...blank, source: profile.name } : blank
+  const [form, setForm] = useState<Draft>(existing || empty)
   const [source, setSource] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -171,7 +184,7 @@ export function Editor({
     try {
       const { analyze } = await import('./analyze.mjs')
       const result = analyze(source.trim())
-      setForm({ ...blank, ...result.fields })
+      setForm({ ...empty, ...result.fields })
       setDates(result.dates)
       move('edit')
     } catch {
@@ -216,6 +229,10 @@ export function Editor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       })
+      if (hosted && [401, 403].includes(response.status)) {
+        window.dispatchEvent(new Event('session-ended'))
+        return
+      }
       const result = await response.json()
       if (!response.ok) {
         setMessage(result.error || 'Unable to publish.')
@@ -297,7 +314,7 @@ export function Editor({
               className="btn outline"
               disabled={busy}
               onClick={() => {
-                setForm({ ...blank, body: source.slice(0, 16000) })
+                setForm({ ...empty, body: source.slice(0, 16000) })
                 move('edit')
               }}
             >
@@ -416,6 +433,7 @@ export function Editor({
                   required
                   maxLength={80}
                   value={form.source}
+                  readOnly={hosted}
                   onChange={(e) => update({ source: e.target.value })}
                 />
               </label>
