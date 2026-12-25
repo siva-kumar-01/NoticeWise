@@ -1,5 +1,5 @@
 import { invalid } from '../server/validation.mjs'
-import { adminFields } from './accounts.mjs'
+import { loginFields } from './accounts.mjs'
 import { university, profileInsert, shortName } from './directory.mjs'
 
 const select = `SELECT u.id,u.name,c.code,c.domain,m.id AS adminId,m.active,
@@ -81,7 +81,7 @@ export async function manageAdmins(db, user, input) {
     query('DELETE FROM memberships WHERE ' + guard, ...key)
   }
   if (action === 'save') {
-    const { login, salt, digest } = adminFields(input, !prior?.login)
+    const { login, salt, digest } = loginFields(input, !prior?.login)
     if (prior?.login) {
       if (!salt && prior.login === login) invalid('Change the user ID or enter a new password.')
       query(

@@ -82,3 +82,13 @@ export async function campusFor(db, code, email) {
   }
   return campus
 }
+
+export function emailField(value) {
+  if (
+    typeof value !== 'string' ||
+    value.length > 254 ||
+    !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(value.trim())
+  )
+    invalid('Enter a valid account email.')
+  return value.trim().toLowerCase()
+}

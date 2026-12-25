@@ -109,11 +109,7 @@ function PrivateWorkspace() {
         if (!response.ok) throw Error()
         const user = await response.json()
         if (!active) return
-        if (
-          !user.id ||
-          !['student', 'faculty', 'superadmin', 'unassigned'].includes(user.role) ||
-          !user.name
-        )
+        if (!user.id || !['student', 'faculty', 'superadmin'].includes(user.role) || !user.name)
           return end()
         if (user.role === 'student' && (!user.department || !user.year)) return end()
         if (user.membership)
@@ -155,7 +151,7 @@ function PrivateWorkspace() {
   if (account?.role === 'superadmin') return <SuperAdmin account={account} />
   if (account?.membership && account.universityId && ['student', 'faculty'].includes(account.role))
     return <App key={JSON.stringify(account)} account={account} />
-  return <Welcome account={account} status={status} />
+  return <Welcome status={status} />
 }
 function App({ account }: { account?: Session }) {
   // The unauthenticated loopback demo is the only build with a role selector.
@@ -667,21 +663,10 @@ function App({ account }: { account?: Session }) {
                     {faculty ? 'Switch to student' : 'Switch to faculty'}
                   </button>
                 )}
-                {account?.login ? (
+                {account && (
                   <button className="btn outline" onClick={() => void logout()}>
                     Sign out
                   </button>
-                ) : (
-                  account && (
-                    <a
-                      className="btn outline"
-                      target="_top"
-                      href="/signout-with-chatgpt?return_to=%2F"
-                      onClick={() => window.dispatchEvent(new Event('session-ended'))}
-                    >
-                      Sign out
-                    </a>
-                  )
                 )}
               </div>
             )}

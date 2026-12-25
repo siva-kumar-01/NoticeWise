@@ -171,13 +171,20 @@ test('super admin setup is private, one-time and independent of all campus crede
       .status,
     403,
   )
-  const next = { login: 'superadmin', password: 'owner test replacement password' }
+  const next = { login: 'private.fixture', password: 'owner test replacement password' }
   assert.equal(
-    (await call('super/password', { password: superPassword, newPassword: next.password }, h)).status,
+    (
+      await call(
+        'super/password',
+        { password: superPassword, newLogin: next.login, newPassword: next.password },
+        h,
+      )
+    ).status,
     200,
   )
   assert.equal((await call('session', null, h)).status, 401)
   assert.equal((await call(path, { ...first, password: superPassword })).status, 401)
+  assert.equal((await call(path, { ...first, password: next.password })).status, 401)
   const sign = await call(path, next, { cookie: '__Host-nwcheck=1' })
   assert.match(sign.headers.get('Set-Cookie'), /HttpOnly; SameSite=Strict; Path=\/; Max-Age=3600/)
   const session = { cookie: sign.headers.get('Set-Cookie').split(';')[0] }
@@ -242,4 +249,36 @@ test('a legacy university can receive a password admin without moving the campus
   assert.equal(user.membership, 'legacy')
   assert.equal(user.universityId, 'original')
   assert.ok(user.id)
+})
+test('an administrator can issue a first password to a legacy member and preserve authorship', async (t) => {
+  const { call, env, headers } = setup(t)
+  const path = 'faculty/members'
+  const linked = {
+    action: 'update',
+    id: 'legacy',
+    login: 'alum.faculty',
+    password: 'local fictional passphrase',
+    email: 'alum@iitm.ac.in',
+    firstName: 'Anu',
+    lastName: 'Das',
+    role: 'faculty',
+  }
+  await env.DB.prepare(
+    "INSERT INTO memberships(id,university_id,role,email,user_id) VALUES('legacy','north','faculty',?,'old-author')",
+  )
+    .bind(linked.email)
+    .run()
+  assert.equal((await call('auth/register', { ...teacher, email: linked.email })).status, 409)
+  assert.equal((await call(path, { ...linked, password: '' }, headers)).status, 400)
+  assert.equal((await call(path, linked, headers)).status, 200)
+  const { token } = await (await call('auth/login', linked)).json()
+  const member = await (await call('session', null, { 'x-noticewise-session': token })).json()
+  assert.equal(member.id, 'old-author')
+  assert.equal(member.membership, 'legacy')
+  assert.equal(member.role, 'faculty')
+  assert.equal(member.universityId, 'north')
+  assert.equal(
+    (await call(path, { ...linked, password: 'unexpected password edit' }, headers)).status,
+    400,
+  )
 })

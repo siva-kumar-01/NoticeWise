@@ -11,6 +11,7 @@ export function fixture(seed = true) {
   sqlite.exec(readFileSync('drizzle/0002_accounts.sql', 'utf8'))
   sqlite.exec(readFileSync('drizzle/0003_administration.sql', 'utf8'))
   sqlite.exec(readFileSync('drizzle/0004_super_admin.sql', 'utf8'))
+  sqlite.exec(readFileSync('drizzle/0005_private_login.sql', 'utf8'))
   if (seed)
     sqlite.exec(`
     INSERT INTO universities VALUES ('north','North University'), ('south','South University');
@@ -28,7 +29,12 @@ export function fixture(seed = true) {
     VALUES ('test1','north.head','owner@example.test','Alex','Rao','U-0456','faculty','0000','0000',1,'m1'),
     ('test4','south.head','dean@example.test','Jamie','Dean','U-test','faculty','0000','0000',1,'m4');
     `)
-    for (const id of ['1', '4'])
+    if (seed !== 'browser')
+      sqlite.exec(`
+      INSERT INTO accounts(id,login,email,first_name,last_name,code,role,department,year,salt,password_hash,created,membership)
+      SELECT 'test'||substr(m.id,2),'test.'||m.id,m.email,'Test','Member',c.code,m.role,m.department,m.year,'0000','0000',1,m.id FROM memberships m JOIN campus_profiles c ON c.university_id=m.university_id WHERE m.admin=0;
+    `)
+    for (const id of seed === 'browser' ? ['1', '4'] : ['1', '2', '3', '4', '5'])
       sqlite
         .prepare('INSERT INTO login_sessions VALUES(?,?,?)')
         .run(hash(id.repeat(64)), 'test' + id, Date.now() + 600000)
@@ -76,9 +82,7 @@ export function fixture(seed = true) {
   }
   const student = {
     'x-noticewise-membership': 'm2',
-    'oai-authenticated-user-id': 'local-student',
-    'oai-authenticated-user-email': 'student@example.test',
-    'oai-authenticated-user-full-name': 'Sam%20Kumar',
+    'x-noticewise-session': '2'.repeat(64),
   }
   return { env, headers, student, close: () => sqlite.close() }
 }

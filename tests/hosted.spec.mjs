@@ -10,7 +10,9 @@ async function withWorker(page, run, seed = false) {
   const { env, headers, student, close } = fixture(seed)
   delete headers['x-noticewise-membership']
   delete student['x-noticewise-membership']
+  delete student['x-noticewise-session']
   student['oai-authenticated-user-email'] = 'student@iitm.ac.in'
+  student['oai-authenticated-user-id'] = 'local-student'
   let identity = {}
   const server = createServer(async (req, res) => {
     const chunks = []
@@ -47,10 +49,8 @@ test('faculty and student sessions stay separate on the same device', async ({ p
   await withWorker(
     page,
     async ({ headers, student, setIdentity }) => {
-      await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveAttribute(
-        'href',
-        '/signin-with-chatgpt?return_to=%2F',
-      )
+      await expect(page.getByText('Welcome back')).toBeVisible()
+      await expect(page.getByText(/ChatGPT/)).toHaveCount(0)
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: '.tmp/public-login.png' })
       await page.setViewportSize({ width: 390, height: 844 })
@@ -58,14 +58,18 @@ test('faculty and student sessions stay separate on the same device', async ({ p
       await page.setViewportSize({ width: 1440, height: 940 })
       setIdentity(student)
       await page.reload()
-      await expect(page.getByText('Join your university')).toBeVisible()
+      await expect(page.getByText('Welcome back')).toBeVisible()
       await expect(page.locator('.notice')).toHaveCount(0)
       setIdentity(headers)
       await page.reload()
       await expect(page.getByText('Admin', { exact: true })).toBeVisible()
       await page.screenshot({ path: '.tmp/admin-dashboard.png' })
       await page.getByRole('button', { name: 'Members', exact: true }).click()
-      await page.getByRole('button', { name: 'Add managed account' }).click()
+      await page.getByRole('button', { name: 'Create member login' }).click()
+      await page.getByLabel('First name').fill('Sam')
+      await page.getByLabel('Last name').fill('Kumar')
+      await page.getByLabel('User ID', { exact: true }).fill('student.test')
+      await page.getByLabel('Member password').fill('fictional first password')
       await page.getByLabel('Member email').fill('student@iitm.ac.in')
       await page.getByRole('combobox', { name: 'Year', exact: true }).selectOption('3')
       await page.getByRole('button', { name: 'Add member' }).click()
@@ -95,7 +99,11 @@ test('faculty and student sessions stay separate on the same device', async ({ p
         localStorage.setItem('nw-user-student%3Alocal-student:faculty', 'true')
       })
       await page.reload()
-      await expect(page.getByText('Student', { exact: true })).toBeVisible()
+      await expect(page.getByText('Welcome back')).toBeVisible()
+      await page.getByLabel('User ID', { exact: true }).fill('student.test')
+      await page.getByLabel('Password', { exact: true }).fill('fictional first password')
+      await page.locator('form').getByRole('button', { name: 'Log in' }).click()
+      await expect(page.getByText('Student', { exact: true })).toBeVisible({ timeout: 15000 })
       await expect(page.getByRole('button', { name: 'Members', exact: true })).toHaveCount(0)
       await expect(page.getByText('Create notice')).toHaveCount(0)
       await expect(page.getByText('Switch to faculty')).toHaveCount(0)
@@ -109,16 +117,12 @@ test('faculty and student sessions stay separate on the same device', async ({ p
       await page.getByRole('dialog').getByLabel('Close').click()
       await page.getByLabel('Account menu').click()
       await expect(page.getByText('Switch to faculty')).toHaveCount(0)
-      await expect(page.getByRole('link', { name: 'Sign out' })).toHaveAttribute(
-        'href',
-        '/signout-with-chatgpt?return_to=%2F',
-      )
       await page.evaluate(async () => {
         await navigator.serviceWorker.ready
       })
-      setIdentity({})
-      await page.evaluate(() => window.dispatchEvent(new Event('online')))
-      await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toBeVisible()
+      await page.getByRole('button', { name: 'Sign out' }).click()
+      await expect(page.getByText('Welcome back')).toBeVisible()
+      await expect(page.getByText(/ChatGPT/)).toHaveCount(0)
       await expect(page.locator('.notice')).toHaveCount(0)
       expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
         'Data Structures Lab Report',
@@ -197,15 +201,33 @@ test('super admin sets up and renames an admin who can sign in and manage a remi
   await withWorker(page, async () => {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const password = 'fictional admin for test'
+    await page.getByLabel('User ID').fill('other.person')
     await button('Super admin').click()
+    await expect(page.getByLabel('User ID')).toHaveValue('')
+    await page.goto(new URL('/#super-admin', page.url()).href)
+    await page.reload()
+    await expect(page.getByText('Super admin login', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('User ID')).toHaveValue('')
     await page.screenshot({ path: '.tmp/super-login.png' })
     await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveCount(0)
+    await page.getByLabel('User ID').fill('superadmin')
     await page.getByLabel('Password', { exact: true }).fill(temporary)
     await button('Log in as super admin').click()
     await expect(page.getByLabel('New password', { exact: true })).toBeVisible({ timeout: 15000 })
     await page.getByLabel('New password', { exact: true }).fill('temporary test owner change')
     await page.getByLabel('Confirm new password').fill('temporary test owner change')
     await button('Save password and log in').click()
+    await button('Change my login').click()
+    const settings = page.getByRole('dialog')
+    await settings.getByLabel('Current password').fill('temporary test owner change')
+    await settings.getByLabel('New user ID').fill('owner.test')
+    await settings.getByRole('button', { name: 'Change my login' }).click()
+    await expect(page.getByText('Welcome back')).toBeVisible({ timeout: 15000 })
+    await button('Super admin').click()
+    await expect(page.getByLabel('User ID')).toHaveValue('')
+    await page.getByLabel('User ID').fill('owner.test')
+    await page.getByLabel('Password', { exact: true }).fill('temporary test owner change')
+    await button('Log in as super admin').click()
     await button('Create admin').click()
     await page.getByLabel('University name').fill('IIT Madras')
     await page.getByRole('option', { name: /U-0456/ }).click()

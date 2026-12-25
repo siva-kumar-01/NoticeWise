@@ -113,7 +113,7 @@ On 25 December 2026 Codex implemented immediate registration, separate admin log
 
 [Admin dashboard](screens/admin-dashboard.png) · [Roster](screens/enrollment.png) · [Mobile login](screens/public-phone.png)
 
-## Password-only administration (version 5)
+## Password-only administration (version 5, earlier sign-in screen)
 
 On 25 December 2026 Codex (GPT-6) implemented a dedicated super admin login and removed managed sign-in for university administrators. No delegated agents were used. A reasoning-effort setting was not available.
 
@@ -124,6 +124,17 @@ On 25 December 2026 Codex (GPT-6) implemented a dedicated super admin login and 
 - A super admin can issue or reset login credentials for every university and therefore holds a position of trust. The dedicated session cannot query the contents of a university workspace directly. The temporary password is invalid after initial setup. There is no self-service recovery for a lost permanent owner password.
 
 [Super admin login](screens/super-login.png) · [Dashboard](screens/super-dashboard.png) · [Mobile view](screens/super-phone.png)
+
+## Password-only sign-in for all roles (version 6)
+
+On 25 December 2026 Codex (GPT-6) removed external sign-in, preserved account and author IDs when issuing first passwords, and removed the Super admin ID prefill. No agents were delegated and no reasoning-effort setting was supplied.
+
+- `npm test` passed all 30 cases. Matching external identity headers without a NoticeWise session are rejected. Additional tests cover issuing a first password on an existing membership, credential changes, revoked sessions and role boundaries.
+- `npm run build:site` produced the same Worker digest as the deployment build. Migration 0005 adds an optional digest for a private super admin user ID. The default login remains valid until the owner changes it. Earlier versions and their screenshots remain in public Git history.
+- `npm run release` and `npm run test:release` passed. `npm run test:browser` passed all eight scenarios, including blank fields through the direct link and tab switching, changing the owner ID, signing in with the new ID and using a university-issued student account.
+- Sites confirmed publication. An HTTP client encountered a hosting challenge, so verification used the live browser. The user ID was empty with autocomplete disabled on the Super admin form. The main login had no external sign-in option. Both notice feeds and the administrator list required authentication. A browser or password manager may independently offer a saved credential.
+
+[Super admin sign-in](screens/super-login.png) · [Member login](screens/public-login.png) · [Mobile sign-in](screens/public-phone.png)
 
 ## Release limits
 

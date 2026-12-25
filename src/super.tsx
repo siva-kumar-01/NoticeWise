@@ -58,7 +58,7 @@ export function SuperAdmin({ account }: { account: Session }) {
   const action = task?.action
   const title =
     action === 'password'
-      ? 'Change my password'
+      ? 'Change my login'
       : action === 'save'
         ? row?.login
           ? 'Edit admin'
@@ -77,7 +77,11 @@ export function SuperAdmin({ account }: { account: Session }) {
     setError('')
     try {
       if (action === 'password') {
-        await api('super/password', account, { password: data.password, newPassword: data.newPassword })
+        await api('super/password', account, {
+          newLogin: data.newLogin,
+          password: data.password,
+          newPassword: data.newPassword,
+        })
         await logout()
         return
       }
@@ -123,7 +127,7 @@ export function SuperAdmin({ account }: { account: Session }) {
         <div className="actions">
           <button className="link" onClick={() => open('password')}>
             <KeyRound />
-            Change my password
+            Change my login
           </button>
           <button className="btn outline" onClick={() => void logout()}>
             <LogOut />
@@ -338,10 +342,24 @@ export function SuperAdmin({ account }: { account: Session }) {
                   Current password
                   <input required name="password" type="password" autoComplete="current-password" />
                 </label>
+                <p className="fine">
+                  Change your user ID, password or both. Leave a field blank to keep the current value.
+                </p>
+                <label>
+                  New user ID
+                  <input
+                    name="newLogin"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    minLength={4}
+                    maxLength={32}
+                    placeholder="4–32 characters"
+                  />
+                </label>
                 <label>
                   New password
                   <input
-                    required
                     name="newPassword"
                     type="password"
                     minLength={12}
@@ -352,9 +370,9 @@ export function SuperAdmin({ account }: { account: Session }) {
                 </label>
                 <label>
                   Confirm new password
-                  <input required name="confirm" type="password" autoComplete="new-password" />
+                  <input name="confirm" type="password" autoComplete="new-password" />
                 </label>
-                <p>Changing your password signs you out on all devices.</p>
+                <p>Save your credentials before continuing. Changes sign you out on all devices.</p>
               </>
             )}
             {action === 'delete' && (

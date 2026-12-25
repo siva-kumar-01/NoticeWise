@@ -6,26 +6,28 @@
 
 1. Open **Register**. Choose Student or Faculty. Enter your first and last names, select a university from the [Indian university directory](DIRECTORY.md) and provide your university email. Students also select a department and year.
 2. Choose a unique user ID of 4–32 characters and a separate NoticeWise password of 12–128 characters. Keep your university account password private.
-3. Select **Register as student** or **Register as faculty**. Sign in immediately with your ID and password. Former pending applicants can also log in directly if their registration is still available and eligible. Existing managed students and faculty continue using **Sign in with ChatGPT**.
+3. Select **Register as student** or **Register as faculty**. Sign in immediately with your ID and password. Former pending applicants can also log in directly if their registration is still available and eligible. Students and faculty who previously used only an external sign-in need a university administrator to issue their first NoticeWise credentials. Registering again cannot claim an existing member’s email.
 4. Use the account menu to sign out. The server checks the assigned campus and role on each visit.
 
 **Temporary limitation** — A matching address is a claim. Anyone can use an unregistered address on the right domain to select either role, read that audience’s notices or publish as faculty. There is no mailbox check or approval step. Avoid confidential records and announcements until verification is enabled. There is no public admin registration.
 
 ## Administrator setup
 
-Both administrator logins use NoticeWise credentials. ChatGPT sign-in cannot grant either role.
+Everyone signs in with a NoticeWise user ID and password. External identity headers cannot open a workspace.
 
-1. The platform owner opens [Super admin](https://noticewise.endlesshazelnut.chatgpt.site/#super-admin) and enters the one-time password provided privately for this deployment. Choose and confirm a permanent password of 12–128 characters. Save it in a password manager. The initial password stops working when setup finishes.
+1. The platform owner opens [Super admin](https://noticewise.endlesshazelnut.chatgpt.site/#super-admin) and enters the user ID and one-time password provided privately for this deployment. The page leaves both fields blank. Choose and confirm a permanent password of 12–128 characters. Save it in a password manager. The initial password stops working when setup finishes.
 2. Find the university in the list. Choose **Set up admin** for an existing record. If it predates the directory, choose the matching university and confirm its email domain. This links the existing campus to its AISHE code. To add an entirely new campus choose **Create admin**, select the university and confirm its domain.
 3. Set a unique admin user ID and password. Share them privately with the appointed administrator. Never include a password in a notice. The university administrator chooses **Admin** and logs in with those credentials. A campus admin can manage that university only.
 4. **Edit admin** allows user ID changes and password resets. Leave both password fields empty when changing only the ID. **Disable** temporarily blocks access. **Enable** restores access. The trash icon and confirmation permanently remove the admin login while preserving the university, members and published notices. Each change ends existing sessions. Passwords cannot be retrieved.
-5. Use **Change my password** on the super admin dashboard to update the owner password. This signs out all owner sessions. Store the new password safely because there is no automatic recovery.
+5. Use **Change my login** on the super admin dashboard to replace the initial user ID, password or both. The old ID appeared in earlier versions and their public history. Choose a private ID and use a strong, unique password. Enter the current password and leave any field you want to keep blank. A change invalidates existing owner sessions. Store your new login safely. There is no automatic recovery.
 
 ![Super admin dashboard with fictional accounts](screens/super-dashboard.png)
 
 ![Campus administration dashboard with sample data](screens/admin-dashboard.png)
 
 ## Manage members and posts
+
+- Use **Members → Set up login** to give a previously enrolled member their first user ID and password. This preserves their campus membership and notice authorship. For a new account choose **Create member login**. Enter the name, university email, credentials, role and student cohort when applicable. Share credentials privately.
 
 - Open **Members** to search students and faculty, edit names, user IDs, email, role and student cohort, disable or enable access, or confirm permanent deletion. Changes revoke password sessions. Deleting an account leaves its published notices under university administration. Access credentials are private.
 - Use **Create notice** and choose **Send to**. An admin’s general announcement goes to students and faculty. An admin can also choose all students, all faculty or students by department and year. Faculty general announcements go to all students. Faculty can narrow delivery by department and year and find announcements from admins in **Inbox**.
@@ -36,11 +38,11 @@ Both administrator logins use NoticeWise credentials. ChatGPT sign-in cannot gra
 
 ## How access is enforced
 
-The Worker runs exclusively behind ChatGPT Sites dispatch. Only pre-enrolled student and faculty accounts can use managed identity headers. All new accounts and both administrator roles use password login. The owner email secret reserves that address and cannot confer admin privileges. The server stores a salted scrypt password digest and digests of opaque session tokens. It rate-limits requests by login ID and, where available, client IP. Same-origin JSON is required for writes.
+The Worker runs exclusively behind ChatGPT Sites dispatch. For all roles, the Worker requires a valid NoticeWise password session. It ignores hosting identity headers. The owner email secret reserves that address and cannot confer admin privileges. The server stores a salted scrypt password digest and digests of opaque session tokens. It rate-limits requests by login ID and, where available, client IP. Same-origin JSON is required for writes.
 
 University password sessions expire after 12 hours and super admin sessions after one hour. The browser uses a Secure, HttpOnly, SameSite=Strict cookie. When the cookie probe fails, the active tab holds its token in memory and a reload requires login. Passwords and tokens are excluded from web storage and service-worker caches. The application has no automatic password recovery. Use a separate browser profile on shared devices.
 
-The local Node server is a loopback-only unauthenticated demonstration. The Worker resolves an active membership on each request. A stale page cannot send actions for a different membership. After registration the browser cannot switch roles or universities. Anonymous requests to protected endpoints receive HTTP 401. Unassigned accounts can read their own session status. Unauthorized roles and stale memberships receive HTTP 403.
+The local Node server is a loopback-only unauthenticated demonstration. The Worker resolves an active university membership or separate super admin session on each protected request. A stale page cannot send actions for a different membership. After registration the browser cannot switch roles or universities. Anonymous requests to protected endpoints receive HTTP 401. Unauthorized roles and stale memberships receive HTTP 403.
 
 | Assignment | Permitted access |
 | --- | --- |

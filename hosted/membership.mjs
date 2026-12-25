@@ -1,94 +1,25 @@
 import { departments, years } from '../src/domain.mjs'
 import { invalid } from '../server/validation.mjs'
-import { matchesDomain } from './directory.mjs'
+import { emailField, matchesDomain } from './directory.mjs'
+import { loginFields } from './accounts.mjs'
 
-function identity(request, env) {
-  const headers = request.headers
-  const id = headers.get('oai-authenticated-user-id')?.trim()
-  const email = headers.get('oai-authenticated-user-email')?.trim().toLowerCase()
-  if (!id || !email) invalid('Sign in to NoticeWise.', 401)
-
-  let name = ''
-  const fullName = headers.get('oai-authenticated-user-full-name')
-  if (fullName && headers.get('oai-authenticated-user-full-name-encoding') === 'percent-encoded-utf-8') {
-    try {
-      name = decodeURIComponent(fullName)
-        .trim()
-        .replace(/[\x00-\x1f]/g, '')
-        .slice(0, 70)
-    } catch {}
-  }
-  return { id, email, name: name || email.split('@')[0].slice(0, 70) || 'Member' }
-}
-
-export async function principal(request, env) {
-  const who = identity(request, env)
-  const db = env.DB
-  const member = await db
-    .prepare(
-      `SELECT m.*,u.name AS university FROM memberships m
- JOIN universities u ON u.id=m.university_id WHERE m.email=?`,
-    )
-    .bind(who.email)
-    .first()
-  if (member?.admin || who.email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase())
-    invalid('Use your NoticeWise login.', 401)
-  if (!member) return { ...who, role: 'unassigned' }
-  if (!member.active || (member.user_id && member.user_id !== who.id)) invalid('Access denied.', 403)
-  if (!member.user_id) {
-    // Bind a pre-approved email to one verified Site identity on first sign-in.
-    const bound = await db
-      .prepare(
-        `UPDATE memberships SET user_id=? WHERE id=? AND active=1
-   AND (user_id IS NULL OR user_id=?)`,
-      )
-      .bind(who.id, member.id, who.id)
-      .run()
-    if (bound.meta.changes !== 1) invalid('Access denied.', 403)
-  }
-  return {
-    ...who,
-    name: member.first_name ? [member.first_name, member.last_name].join(' ') : who.name,
-    role: member.role,
-    admin: !!member.admin,
-    university: member.university,
-    universityId: member.university_id,
-    membership: member.id,
-    department: member.department,
-    year: member.year,
-  }
-}
-export function emailField(value) {
-  if (
-    typeof value !== 'string' ||
-    value.length > 254 ||
-    !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(value.trim())
-  )
-    invalid('Enter a valid account email.')
-  return value.trim().toLowerCase()
-}
-
-function insert(db, universityId, email, role, admin, department = null, year = null) {
-  return db
-    .prepare(
-      'INSERT INTO memberships (id,university_id,email,role,admin,department,year) VALUES (?,?,?,?,?,?,?)',
-    )
-    .bind(crypto.randomUUID(), universityId, email, role, admin, department, year)
-}
 function constraint(error) {
   if (/unique constraint/i.test(String(error)))
     invalid('Unable to register this name or email. Check for an existing assignment.', 409)
   throw error
 }
 async function changeMember(db, user, data, env) {
-  const id = String(data.id)
+  const adding = data.action === 'add'
+  const id = adding ? crypto.randomUUID() : String(data.id)
   const key = [id, user.universityId]
   const guard = 'id=? AND university_id=? AND admin=0'
-  const member = await db
-    .prepare('SELECT * FROM memberships WHERE ' + guard)
-    .bind(...key)
-    .first()
-  if (!member) invalid('Membership not found.', 404)
+  const member = adding
+    ? null
+    : await db
+        .prepare('SELECT * FROM memberships WHERE ' + guard)
+        .bind(...key)
+        .first()
+  if (!adding && !member) invalid('Membership not found.', 404)
   const where = 'membership IN (SELECT id FROM memberships WHERE ' + guard + ')'
   if (data.action === 'delete') {
     const results = await db.batch([
@@ -106,10 +37,11 @@ async function changeMember(db, user, data, env) {
   const email = emailField(data.email)
   if (email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase()) invalid('This address is reserved.')
   const campus = await db
-    .prepare('SELECT domain FROM campus_profiles WHERE university_id=?')
+    .prepare('SELECT code,domain FROM campus_profiles WHERE university_id=?')
     .bind(user.universityId)
     .first()
-  if (email !== member.email && campus && !matchesDomain(email, campus.domain))
+  if (!campus) invalid('Connect the university directory before adding members.')
+  if (email !== member?.email && !matchesDomain(email, campus.domain))
     invalid('Use the university email domain @' + campus.domain + '.')
   if (!['student', 'faculty'].includes(data.role)) invalid('Choose a valid role.')
   const student = data.role === 'student'
@@ -119,21 +51,14 @@ async function changeMember(db, user, data, env) {
     last = String(data.lastName || '').trim()
   if (!first || !last || first.length > 35 || last.length > 35 || /[<>\x00-\x1f]/.test(first + last))
     invalid('Enter first and last names, up to 35 characters each.')
-  const login = String(data.login || '')
-    .trim()
-    .toLowerCase()
-  const account = await db
-    .prepare('SELECT login FROM accounts WHERE ' + where)
-    .bind(...key)
-    .first()
-  if (account && (login === 'superadmin' || !/^[a-z0-9][a-z0-9._-]{3,31}$/.test(login)))
-    invalid('Enter a valid user ID.')
-  if (
-    !account &&
-    email !== member.email &&
-    (await db.prepare('SELECT id FROM accounts WHERE email=?').bind(email).first())
-  )
-    invalid('Address unavailable.', 409)
+  const account = adding
+    ? null
+    : await db
+        .prepare('SELECT login FROM accounts WHERE ' + where)
+        .bind(...key)
+        .first()
+  if (account && data.password) invalid('This member already has a password.')
+  const { login, salt, digest } = loginFields(data, !account)
   const fields = [
     first,
     last,
@@ -143,25 +68,48 @@ async function changeMember(db, user, data, env) {
     student ? data.year : null,
   ]
   try {
-    await db.batch([
-      db
-        .prepare(
-          'DELETE FROM login_sessions WHERE account_id IN (SELECT id FROM accounts WHERE ' + where + ')',
-        )
-        .bind(...key),
-      db
-        .prepare(
-          'UPDATE accounts SET login=?,first_name=?,last_name=?,email=?,role=?,department=?,year=? WHERE ' +
-            where,
-        )
-        .bind(login, ...fields, ...key),
-      db
-        .prepare(
-          'UPDATE memberships SET user_id=CASE WHEN email<>? AND ?=0 THEN NULL ELSE user_id END,first_name=?,last_name=?,email=?,role=?,department=?,year=? WHERE ' +
-            guard,
-        )
-        .bind(email, account ? 1 : 0, ...fields, ...key),
-    ])
+    const principal = 'account:' + crypto.randomUUID()
+    const queries = adding
+      ? [
+          db
+            .prepare(
+              'INSERT INTO memberships(first_name,last_name,email,role,department,year,id,university_id,user_id) VALUES(?,?,?,?,?,?,?,?,?)',
+            )
+            .bind(...fields, ...key, principal),
+        ]
+      : [
+          db
+            .prepare(
+              'DELETE FROM login_sessions WHERE account_id IN (SELECT id FROM accounts WHERE ' +
+                where +
+                ')',
+            )
+            .bind(...key),
+          db
+            .prepare(
+              'UPDATE memberships SET first_name=?,last_name=?,email=?,role=?,department=?,year=?,user_id=COALESCE(user_id,?) WHERE ' +
+                guard,
+            )
+            .bind(...fields, principal, ...key),
+        ]
+    // Preserve the member's original author identity while issuing their first password.
+    queries.push(
+      account
+        ? db
+            .prepare(
+              'UPDATE accounts SET login=?,first_name=?,last_name=?,email=?,role=?,department=?,year=? WHERE ' +
+                where,
+            )
+            .bind(login, ...fields, ...key)
+        : db
+            .prepare(
+              'INSERT INTO accounts(id,login,first_name,last_name,email,role,department,year,code,salt,password_hash,created,membership) SELECT ?,?,first_name,last_name,email,role,department,year,?,?,?,?,id FROM memberships WHERE ' +
+                guard,
+            )
+            .bind(crypto.randomUUID(), login, campus.code, salt, digest, Date.now(), ...key),
+    )
+    const result = await db.batch(queries)
+    if (!result.at(-1).meta.changes) invalid('Membership no longer available.', 409)
   } catch (e) {
     constraint(e)
   }
@@ -170,39 +118,8 @@ async function changeMember(db, user, data, env) {
 export async function manage(env, user, data) {
   if (!user.admin || user.role !== 'faculty') invalid('Access denied.', 403)
   const db = env.DB
-  if (data?.action === 'update' || data?.action === 'delete') await changeMember(db, user, data, env)
-  else if (data?.action === 'add') {
-    const email = emailField(data.email)
-    const campus = await db
-      .prepare('SELECT domain FROM campus_profiles WHERE university_id=?')
-      .bind(user.universityId)
-      .first()
-    if (campus && !matchesDomain(email, campus.domain))
-      invalid('Use the university email domain @' + campus.domain + '.')
-    const request = await db
-      .prepare('SELECT id FROM accounts WHERE email=? AND membership IS NULL')
-      .bind(email)
-      .first()
-    if (request) invalid('This address has already been registered.', 409)
-    if (email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase()) invalid('This address is reserved.')
-    if (!['faculty', 'student'].includes(data.role)) invalid('Choose one role.')
-    const student = data.role === 'student'
-    if (student && (!departments.includes(data.department) || !years.includes(data.year)))
-      invalid('Choose a valid department and year.')
-    try {
-      await insert(
-        db,
-        user.universityId,
-        email,
-        data.role,
-        0,
-        student ? data.department : null,
-        student ? data.year : null,
-      ).run()
-    } catch (e) {
-      constraint(e)
-    }
-  } else if (data?.action === 'disable' || data?.action === 'enable') {
+  if (['add', 'update', 'delete'].includes(data?.action)) await changeMember(db, user, data, env)
+  else if (data?.action === 'disable' || data?.action === 'enable') {
     const update = db
       .prepare('UPDATE memberships SET active=? WHERE university_id=? AND id=? AND admin=0')
       .bind(data.action === 'enable' ? 1 : 0, user.universityId, String(data.id))

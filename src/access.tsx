@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { University, Users, GraduationCap, ShieldCheck, CalendarClock, History } from 'lucide-react'
+import { Users, ShieldCheck, CalendarClock, History } from 'lucide-react'
 import { departments, years } from './domain.mjs'
 import './access.css'
 import { AuthForm, authHeaders, type Campus } from './auth'
@@ -9,7 +9,7 @@ export interface Session {
   login?: string
   email: string
   name: string
-  role: 'faculty' | 'student' | 'superadmin' | 'unassigned'
+  role: 'faculty' | 'student' | 'superadmin'
   university?: string
   universityId?: string
   membership?: string
@@ -17,8 +17,6 @@ export interface Session {
   year?: string
   admin?: boolean
 }
-export const signOut = '/signout-with-chatgpt?return_to=%2F'
-const signIn = '/signin-with-chatgpt?return_to=%2F'
 export function scope(membership?: string): Record<string, string> {
   return { ...authHeaders(), ...(membership ? { 'X-NoticeWise-Membership': membership } : {}) }
 }
@@ -46,8 +44,8 @@ export function Brand() {
   )
 }
 
-export function Welcome({ account, status }: { account?: Session; status: string }) {
-  const loggedOut = !account && (status === 'login' || status === 'expired')
+export function Welcome({ status }: { status: string }) {
+  const loggedOut = status === 'login' || status === 'expired' || status === 'denied'
   return (
     <main className="welcome">
       <header>
@@ -69,23 +67,8 @@ export function Welcome({ account, status }: { account?: Session; status: string
           </div>
         </section>
         <section className="accessCard">
-          {account?.role === 'unassigned' ? (
-            <>
-              <div className="entryIcon">
-                <GraduationCap />
-              </div>
-              <h2>Join your university</h2>
-              <p>
-                To register with your university email and a new user ID, sign out below and choose
-                Register. If an administrator has already enrolled <strong>{account.email}</strong>,
-                check access again.
-              </p>
-              <button className="btn primary" onClick={() => location.reload()}>
-                Check access
-              </button>
-            </>
-          ) : loggedOut ? (
-            <AuthForm signIn={signIn} />
+          {loggedOut ? (
+            <AuthForm />
           ) : (
             <>
               <div className="entryIcon">
@@ -111,11 +94,6 @@ export function Welcome({ account, status }: { account?: Session; status: string
                 </button>
               )}
             </>
-          )}
-          {(account || status === 'denied') && (
-            <a className="link" target="_top" href={signOut}>
-              Sign out
-            </a>
           )}
         </section>
       </div>
@@ -202,30 +180,48 @@ function MemberForm({
         })
       }}
     >
-      <h3>{member ? 'Edit member' : 'Add managed account'}</h3>
-      {!member && (
-        <p>
-          For a managed sign-in, add the member’s existing ChatGPT university address. For password
-          login, use Register on the public page.
-        </p>
-      )}
-      {member && (
-        <div className="fieldGrid">
-          <label>
-            First name
-            <input name="firstName" required maxLength={35} defaultValue={member.firstName || ''} />
-          </label>
-          <label>
-            Last name
-            <input name="lastName" required maxLength={35} defaultValue={member.lastName || ''} />
-          </label>
-        </div>
-      )}
-      {member?.login && (
+      <h3>{member?.login ? 'Edit member' : member ? 'Set up member login' : 'Create member login'}</h3>
+      <div className="fieldGrid">
         <label>
-          User ID
-          <input name="login" minLength={4} maxLength={32} required defaultValue={member.login} />
+          First name
+          <input name="firstName" required maxLength={35} defaultValue={member?.firstName || ''} />
         </label>
+        <label>
+          Last name
+          <input name="lastName" required maxLength={35} defaultValue={member?.lastName || ''} />
+        </label>
+      </div>
+      <label>
+        User ID
+        <input
+          name="login"
+          autoComplete="off"
+          autoCapitalize="none"
+          minLength={4}
+          maxLength={32}
+          required
+          defaultValue={member?.login || ''}
+        />
+      </label>
+      {!member?.login && (
+        <>
+          <label>
+            Member password
+            <input
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={12}
+              maxLength={128}
+              placeholder="At least 12 characters"
+            />
+          </label>
+          <p className="fine">
+            Share this login privately with the member. They’ll use their user ID and password to sign
+            in.
+          </p>
+        </>
       )}
       <label>
         Member email
@@ -410,7 +406,7 @@ export function Members({ account }: { account: Session }) {
                 {!m.admin && (
                   <div className="actions">
                     <button className="btn outline" onClick={() => setEdit(m)}>
-                      Edit
+                      {m.login ? 'Edit' : 'Set up login'}
                     </button>
                     <button
                       className="link"
@@ -431,7 +427,7 @@ export function Members({ account }: { account: Session }) {
             {!busy && !show.length && <p className="muted">No matching members.</p>}
           </div>
           <button className="btn outline" onClick={() => setEdit('add')}>
-            Add managed account
+            Create member login
           </button>
         </>
       )}

@@ -2,8 +2,7 @@ import { scrypt } from '@noble/hashes/scrypt.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { invalid } from '../server/validation.mjs'
 import { departments, years } from '../src/domain.mjs'
-import { emailField } from './membership.mjs'
-import { campusFor } from './directory.mjs'
+import { campusFor, emailField } from './directory.mjs'
 
 const day = 86400000
 function equalBytes(left, right) {
@@ -62,7 +61,7 @@ export async function accountSession(request, db) {
       .bind(await hash(token), Date.now())
       .first()
     if (!active) invalid('Sign in again.', 401)
-    return { id: 'superadmin', login: 'superadmin', role: 'superadmin', name: 'Super admin' }
+    return { id: 'platform-owner', role: 'superadmin', name: 'Super admin' }
   }
   if (!/^[a-f0-9]{64}$/.test(token)) invalid('Sign in again.', 401)
   const row = await db
@@ -254,7 +253,7 @@ export async function authenticate(request, env, action, input) {
   return { data: { ok: true }, cookie: cookie(token) }
 }
 
-export function adminFields(input, requirePassword) {
+export function loginFields(input, requirePassword) {
   const login = loginId(input.login)
   const changing = requirePassword || (input.password !== '' && input.password !== undefined)
   if (!changing) {
@@ -266,19 +265,23 @@ export function adminFields(input, requirePassword) {
   return { login, salt, digest: bytesToHex(passwordDigest(input.password, salt)) }
 }
 
-const ownerRow = (db) => db.prepare('SELECT salt,password_hash FROM super_admin WHERE id=1').first()
+const ownerRow = (db) =>
+  db.prepare('SELECT salt,password_hash,login_digest FROM super_admin WHERE id=1').first()
 const ownerPasswordMatches = (record, password) =>
   equalBytes(passwordDigest(password, record.salt), hexToBytes(record.password_hash))
 
 async function superLogin(request, env, input, login) {
   const db = env.DB
   const denied = () => invalid('Incorrect user ID or password.', 401)
-  if (login !== 'superadmin') denied()
   const current = await ownerRow(db)
+  const correctId = current?.login_digest
+    ? equalBytes(hexToBytes(await hash(login)), hexToBytes(current.login_digest))
+    : login === 'superadmin'
   let salt = current?.salt
   if (!current) {
     // The bootstrap secret is random, independent of the user's permanent password.
     // Once the singleton exists this branch cannot be used again.
+    if (!correctId) denied()
     const verifier = env.NOTICEWISE_SUPER_ADMIN_BOOTSTRAP
     if (
       !/^[0-9a-f]{64}$/.test(verifier || '') ||
@@ -294,7 +297,7 @@ async function superLogin(request, env, input, login) {
       .bind(salt, bytesToHex(passwordDigest(input.newPassword, salt)))
       .run()
     if (!created.meta.changes) invalid('Setup already completed. Log in again.', 409)
-  } else if (!ownerPasswordMatches(current, input.password)) denied()
+  } else if (!ownerPasswordMatches(current, input.password) || !correctId) denied()
   const token = 's.' + random(32)
   const created = await db
     .prepare(
@@ -313,17 +316,32 @@ async function superLogin(request, env, input, login) {
 
 export async function changeSuperPassword(db, input) {
   checkCredentials('superadmin', input?.password, true)
-  checkCredentials('superadmin', input.newPassword, true)
-  if (input.password === input.newPassword) invalid('Choose a different new password.')
+  const nextId = loginId(input.newLogin)
+  if (nextId) checkLogin(nextId, true)
+  if (input.newPassword !== undefined && input.newPassword !== '') {
+    checkCredentials('superadmin', input.newPassword, true)
+    if (input.password === input.newPassword) invalid('Choose a different new password.')
+  }
   await throttle(db, 'super-password-change', 10)
   const current = await ownerRow(db)
   if (!current || !ownerPasswordMatches(current, input.password))
     invalid('Current password is incorrect.')
+  const nextDigest = nextId ? await hash(nextId) : current.login_digest
+  if (
+    !input.newPassword &&
+    (!nextId || nextDigest === (current.login_digest || (await hash('superadmin'))))
+  )
+    invalid('Enter a different user ID or a new password.')
   const salt = random(16)
   const [change] = await db.batch([
     db
-      .prepare('UPDATE super_admin SET salt=?,password_hash=? WHERE id=1 AND salt=?')
-      .bind(salt, bytesToHex(passwordDigest(input.newPassword, salt)), current.salt),
+      .prepare('UPDATE super_admin SET salt=?,password_hash=?,login_digest=? WHERE id=1 AND salt=?')
+      .bind(
+        salt,
+        bytesToHex(passwordDigest(input.newPassword || input.password, salt)),
+        nextDigest,
+        current.salt,
+      ),
     db.prepare('DELETE FROM super_sessions WHERE credential_salt=?').bind(current.salt),
   ])
   if (!change.meta.changes) invalid('Credentials changed. Log in again.', 409)

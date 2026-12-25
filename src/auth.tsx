@@ -171,11 +171,11 @@ export function CampusPicker({ value, onChange }: { value?: Campus; onChange: (u
   )
 }
 
-export function AuthForm({ signIn }: { signIn: string }) {
+export function AuthForm() {
   const [register, setRegister] = useState(false)
   const [campus, setCampus] = useState<Campus>()
   const [role, setRole] = useState('student')
-  const [login, setLogin] = useState(location.hash === '#super-admin' ? 'superadmin' : '')
+  const [login, setLogin] = useState('')
   const [show, setShow] = useState(false)
   const [admin, setAdmin] = useState(false)
   const [owner, setOwner] = useState(location.hash === '#super-admin')
@@ -191,7 +191,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
     setAdmin(asAdmin)
     setRegister(signup)
     setShow(false)
-    setLogin(superAdmin ? 'superadmin' : '')
+    setLogin('')
     setError('')
     setNote('')
     setCampus(undefined)
@@ -285,6 +285,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
       </div>
       <form
         className="form credentials"
+        autoComplete={owner ? 'off' : 'on'}
         key={owner ? 'owner' : register ? 'register' : admin ? 'admin' : 'login'}
         onSubmit={submit}
       >
@@ -360,7 +361,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
             name="login"
             autoCapitalize="none"
             spellCheck={false}
-            autoComplete="username"
+            autoComplete={owner ? 'off' : 'username'}
             required
             value={login}
             readOnly={setup}
@@ -381,7 +382,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
               required
               minLength={12}
               maxLength={128}
-              autoComplete={register ? 'new-password' : 'current-password'}
+              autoComplete={owner ? 'off' : register ? 'new-password' : 'current-password'}
             />
           </label>
           <button
@@ -450,14 +451,6 @@ export function AuthForm({ signIn }: { signIn: string }) {
           <button className="link" type="button" onClick={() => switchTo(true)}>
             Create account
           </button>
-        </div>
-      )}
-      {!register && !admin && !owner && (
-        <div className="legacy">
-          <span>Existing students and faculty</span>
-          <a className="link" href={signIn} target="_top">
-            Sign in with ChatGPT
-          </a>
         </div>
       )}
     </>

@@ -2,7 +2,7 @@
 import { invalid } from '../server/validation.mjs'
 import { list, publish, removeNotice } from './notices.mjs'
 
-import { principal, manage } from './membership.mjs'
+import { manage } from './membership.mjs'
 import { authenticate, accountSession, checkCookie, changeSuperPassword } from './accounts.mjs'
 import { manageAdmins } from './super.mjs'
 import { publicDirectory } from './directory.mjs'
@@ -63,7 +63,8 @@ export async function handle(request, env, assets = {}) {
         const result = await authenticate(request, env, auth[1], await body(request, url))
         return json(result.data, auth[1] === 'register' ? 201 : 200, result.cookie)
       }
-      const user = (await accountSession(request, env.DB)) || (await principal(request, env))
+      const user = await accountSession(request, env.DB)
+      if (!user) invalid('Sign in to NoticeWise.', 401)
       if (url.pathname === '/api/session' && request.method === 'GET') return json(user)
       if (user.role === 'superadmin') {
         if (url.pathname === '/api/super/admins' && ['GET', 'POST'].includes(request.method))

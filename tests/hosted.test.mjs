@@ -34,41 +34,30 @@ function setup(t) {
     )
   return { get, send, env, headers, student }
 }
-test('private endpoints reject anonymous requests and unapproved identities before returning data', async (t) => {
-  const { get, send, headers, env } = setup(t)
-  for (const path of ['/api/notices', '/api/faculty/notices', '/api/student/notices']) {
-    assert.equal((await get(path, {})).status, 401)
-    assert.equal(
-      (
-        await get(path, {
-          'oai-authenticated-user-id': 'other',
-          'oai-authenticated-user-email': 'other@example.test',
-        })
-      ).status,
-      403,
-    )
+test('protected endpoints reject anonymous requests and formerly accepted identity headers', async (t) => {
+  const { get, send } = setup(t)
+  for (const h of [
+    {},
+    ...['student', 'faculty', 'owner'].map((email, i) => ({
+      'x-noticewise-membership': ['m2', 'm3', 'm1'][i],
+      'oai-authenticated-user-id': ['local-student', 'other-faculty', 'local-test-owner'][i],
+      'oai-authenticated-user-email': email + '@example.test',
+    })),
+  ]) {
+    for (const path of [
+      '/api/session',
+      '/api/notices',
+      '/api/student/notices',
+      '/api/faculty/notices',
+      '/api/faculty/members',
+      '/api/super/admins',
+    ])
+      assert.equal((await get(path, h)).status, 401)
+    if (h['oai-authenticated-user-id']) assert.equal((await send(draft, h)).status, 401)
   }
-  assert.equal(
-    (
-      await send(
-        { ...draft, role: 'owner' },
-        { 'oai-authenticated-user-id': 'other', 'oai-authenticated-user-email': 'other@example.test' },
-      )
-    ).status,
-    403,
-  )
   const session = await get('/api/session')
   assert.match(session.headers.get('cache-control'), /no-store/)
   assert.equal((await session.json()).role, 'faculty')
-  assert.equal((await get('/api/session', {})).status, 401)
-  const unassigned = await (
-    await get('/api/session', {
-      'oai-authenticated-user-email': 'new@example.test',
-      'oai-authenticated-user-id': 'new',
-    })
-  ).json()
-  assert.equal(unassigned.role, 'unassigned')
-  assert.equal(unassigned.university, undefined)
 })
 test('only same-origin JSON requests with bounded valid fields can publish', async (t) => {
   const { get, send } = setup(t)
@@ -92,7 +81,7 @@ test('hosted source attribution, per-user storage, atomic revision conflict and 
         'oai-authenticated-user-id': 'second-id',
       })
     ).status,
-    403,
+    401,
   )
   assert.equal(
     (
@@ -104,7 +93,7 @@ test('hosted source attribution, per-user storage, atomic revision conflict and 
         },
       )
     ).status,
-    403,
+    401,
   )
   const results = await Promise.all([
     send({ ...n, title: 'Change A' }),
@@ -119,11 +108,7 @@ test('hosted source attribution, per-user storage, atomic revision conflict and 
 
 test('roles are mutually exclusive, including for the owner and the legacy endpoint', async (t) => {
   const { get, send, headers, student } = setup(t)
-  const faculty = {
-    'oai-authenticated-user-email': 'faculty@example.test',
-    'oai-authenticated-user-id': 'other-faculty',
-    'x-noticewise-membership': 'm3',
-  }
+  const faculty = northTeacher
   for (const h of [headers, faculty]) {
     assert.equal((await get('/api/student/notices', h)).status, 403)
     assert.equal((await get('/api/faculty/notices', h)).status, 200)
@@ -158,11 +143,7 @@ test('student audience comes from the roster and inaccessible revision text stay
 test('two universities cannot share notices, revisions, enrollment or management access', async (t) => {
   const { get, send, headers, student } = setup(t)
   const dean = southAdmin
-  const lucy = {
-    'oai-authenticated-user-email': 'lucy@example.test',
-    'oai-authenticated-user-id': 'south-student',
-    'x-noticewise-membership': 'm5',
-  }
+  const lucy = { 'x-noticewise-membership': 'm5', 'x-noticewise-session': '5'.repeat(64) }
   const north = await (await send({ ...draft, title: 'North only', universityId: 'south' })).json()
   await send({ ...north, title: 'North revised' })
   const south = await (await send({ ...draft, title: 'South only' }, dean)).json()
@@ -192,7 +173,7 @@ test('two universities cannot share notices, revisions, enrollment or management
   assert.equal((await get(members, lucy)).status, 403)
   assert.equal((await send({ action: 'disable', id: 'm2' }, dean, members)).status, 404)
   assert.equal((await send({ action: 'disable', id: 'm2' }, headers, members)).status, 200)
-  assert.equal((await get(url, student)).status, 403)
+  assert.equal((await get(url, student)).status, 401)
   assert.equal((await get(url, lucy)).status, 200)
 })
 test('campus admins cannot appoint administrators or use managed sign-in', async (t) => {
@@ -210,20 +191,21 @@ test('campus admins cannot appoint administrators or use managed sign-in', async
     assert.equal((await send({ action: 'save', role: 'superadmin' }, headers, route)).status, 403)
   }
   const path = '/api/faculty/members'
-  const add = { action: 'add', email: 'new@iitm.ac.in', role: 'student' }
+  const add = {
+    action: 'add',
+    email: 'new@iitm.ac.in',
+    role: 'student',
+    firstName: 'Anu',
+    lastName: 'Sen',
+    login: 'anu.sen',
+    password: 'password for a test',
+  }
   assert.equal((await send(add, headers, path)).status, 400)
   assert.equal((await send({ ...add, department: 'Civil', year: '1' }, headers, path)).status, 200)
   assert.equal((await send({ ...add, role: 'faculty' }, headers, path)).status, 409)
 })
 
-function staff(id, account, email) {
-  return {
-    'x-noticewise-membership': id,
-    'oai-authenticated-user-email': email + '@example.test',
-    'oai-authenticated-user-id': account,
-  }
-}
-const northTeacher = staff('m3', 'other-faculty', 'faculty')
+const northTeacher = { 'x-noticewise-membership': 'm3', 'x-noticewise-session': '3'.repeat(64) }
 const southAdmin = { 'x-noticewise-membership': 'm4', 'x-noticewise-session': '4'.repeat(64) }
 const deletePath = '/api/admin/delete-notice'
 const staffPath = '/api/faculty/notices'
