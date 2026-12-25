@@ -3,7 +3,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { invalid } from '../server/validation.mjs'
 import { departments, years } from '../src/domain.mjs'
 import { emailField } from './membership.mjs'
-import { campusFor, profileInsert } from './directory.mjs'
+import { campusFor } from './directory.mjs'
 
 const day = 86400000
 function equalBytes(left, right) {
@@ -36,12 +36,12 @@ const name = (value) => {
 }
 const cookieName = '__Host-noticewise'
 export const checkCookie = '__Host-nwcheck=1; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800'
-const cookie = (value) =>
+const cookie = (value, age = lifetime) =>
   cookieName +
   '=' +
   value +
   '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' +
-  (value ? lifetime / 1000 : 0)
+  (value ? age / 1000 : 0)
 function readCookie(req, key) {
   return (req.headers.get('cookie') || '')
     .split(';')
@@ -54,6 +54,16 @@ const sessionToken = (req) => req.headers.get('X-NoticeWise-Session') || readCoo
 export async function accountSession(request, db) {
   const token = sessionToken(request)
   if (!token) return null
+  if (/^s\.[a-f0-9]{64}$/.test(token)) {
+    const active = await db
+      .prepare(
+        'SELECT 1 FROM super_sessions s JOIN super_admin a ON s.credential_salt=a.salt WHERE s.digest=? AND s.expires>?',
+      )
+      .bind(await hash(token), Date.now())
+      .first()
+    if (!active) invalid('Sign in again.', 401)
+    return { id: 'superadmin', login: 'superadmin', role: 'superadmin', name: 'Super admin' }
+  }
   if (!/^[a-f0-9]{64}$/.test(token)) invalid('Sign in again.', 401)
   const row = await db
     .prepare(
@@ -65,7 +75,7 @@ export async function accountSession(request, db) {
   return {
     id: row.user_id,
     login: row.login,
-    email: row.email,
+    email: row.admin ? '' : row.email,
     name: (row.given + ' ' + row.surname).trim(),
     role: row.role,
     university: row.university,
@@ -93,13 +103,18 @@ async function maintain(db) {
   await db.batch([
     db.prepare('DELETE FROM login_sessions WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM auth_limits WHERE expires<=?').bind(now),
+    db.prepare('DELETE FROM super_sessions WHERE expires<=?').bind(now),
   ])
 }
-function checkCredentials(login, password) {
+function checkLogin(login, owner = false) {
+  if (!owner && login === 'superadmin') invalid('Choose a different user ID.')
   if (!/^[a-z0-9][a-z0-9._-]{3,31}$/.test(login))
     invalid(
       'User ID must be 4–32 letters, digits, dots, underscores or hyphens. Start with a letter or digit.',
     )
+}
+function checkCredentials(login, password, owner = false) {
+  checkLogin(login, owner)
   if (typeof password !== 'string' || password.length < 12 || password.length > 128)
     invalid('Use a password of 12–128 characters.')
 }
@@ -191,18 +206,24 @@ export async function authenticate(request, env, action, input) {
     const key = sessionToken(request)
     if (key)
       await db
-        .prepare('DELETE FROM login_sessions WHERE digest=?')
+        .prepare(
+          key.startsWith('s.')
+            ? 'DELETE FROM super_sessions WHERE digest=?'
+            : 'DELETE FROM login_sessions WHERE digest=?',
+        )
         .bind(await hash(key))
         .run()
     return { data: { ok: true }, cookie: cookie('') }
   }
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('Enter your account details.')
   const login = loginId(input.login)
-  checkCredentials(login, input.password)
+  const owner = action === 'super-login'
+  checkCredentials(login, input.password, owner)
   const ip = request.headers.get('cf-connecting-ip')
   if (ip) await throttle(db, action + '-ip:' + ip, action === 'register' ? 30 : 100)
   await throttle(db, action + '-id:' + login, action === 'register' ? 5 : 10)
   await maintain(db)
+  if (owner) return superLogin(request, env, input, login)
   if (action === 'register') return { data: await signup(db, env, input, login) }
   const a = await db.prepare('SELECT * FROM accounts WHERE login=?').bind(login).first()
   const attempt = passwordDigest(input.password, a?.salt || '00'.repeat(16))
@@ -212,9 +233,16 @@ export async function authenticate(request, env, action, input) {
   const token = random(32)
   const insert = await db
     .prepare(
-      'INSERT INTO login_sessions(digest,account_id,expires) SELECT ?,a.id,? FROM accounts a JOIN memberships m ON m.id=a.membership JOIN campus_profiles c ON c.university_id=m.university_id WHERE a.id=? AND m.active=1 AND m.admin=? AND a.code=c.code AND m.role=a.role AND m.email=a.email',
+      'INSERT INTO login_sessions(digest,account_id,expires) SELECT ?,a.id,? FROM accounts a JOIN memberships m ON m.id=a.membership JOIN campus_profiles c ON c.university_id=m.university_id WHERE a.id=? AND m.active=1 AND m.admin=? AND a.salt=? AND a.login=? AND a.code=c.code AND m.role=a.role AND m.email=a.email',
     )
-    .bind(await hash(token), Date.now() + lifetime, a.id, action === 'admin-login' ? 1 : 0)
+    .bind(
+      await hash(token),
+      Date.now() + lifetime,
+      a.id,
+      action === 'admin-login' ? 1 : 0,
+      a.salt,
+      login,
+    )
     .run()
   if (!insert.meta.changes) invalid('Account unavailable. Contact your university administrator.', 403)
   await db
@@ -226,66 +254,78 @@ export async function authenticate(request, env, action, input) {
   return { data: { ok: true }, cookie: cookie(token) }
 }
 
-export async function administration(db, user, input) {
-  if (!user.admin || user.role !== 'faculty') invalid('Access denied.', 403)
-  const campusQuery = () =>
-    db.prepare('SELECT * FROM campus_profiles WHERE university_id=?').bind(user.universityId).first()
-  let campus = await campusQuery()
-  if (input?.action === 'link') {
-    if (!user.operator || campus) invalid('This campus cannot be changed here.', 409)
-    try {
-      await profileInsert(db, user.universityId, input).run()
-    } catch (e) {
-      duplicate(e)
-    }
-    campus = await campusQuery()
-  } else if (input?.action === 'credentials') {
-    if (user.login || !campus)
-      invalid('Use the managed administrator sign-in and connect your university first.', 409)
-    const login = loginId(input.login)
-    checkCredentials(login, input.password)
-    const salt = random(16),
-      digest = bytesToHex(passwordDigest(input.password, salt))
-    try {
-      await db.batch([
-        db
-          .prepare(
-            'DELETE FROM login_sessions WHERE account_id IN (SELECT id FROM accounts WHERE membership=?)',
-          )
-          .bind(user.membership),
-        db
-          .prepare(
-            "INSERT INTO accounts(id,login,email,first_name,last_name,code,role,salt,password_hash,created,membership) VALUES (?,?,?,?,?,?,'faculty',?,?,?,?) ON CONFLICT(membership) DO UPDATE SET login=excluded.login,salt=excluded.salt,password_hash=excluded.password_hash",
-          )
-          .bind(
-            crypto.randomUUID(),
-            login,
-            user.email,
-            user.name,
-            '',
-            campus.code,
-            salt,
-            digest,
-            Date.now(),
-            user.membership,
-          ),
-      ])
-    } catch (e) {
-      duplicate(e)
-    }
-  } else if (input !== undefined) invalid('Unknown administration action.')
-  const credentials = await db
-    .prepare('SELECT login FROM accounts WHERE membership=?')
-    .bind(user.membership)
-    .first()
-  const waiting = user.operator
-    ? (
-        await db
-          .prepare(
-            'SELECT c.code,u.name FROM campus_profiles c JOIN universities u ON u.id=c.university_id WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.university_id=u.id AND m.admin=1) ORDER BY u.name',
-          )
-          .all()
-      ).results
-    : []
-  return { campus, login: credentials?.login, waiting }
+export function adminFields(input, requirePassword) {
+  const login = loginId(input.login)
+  const changing = requirePassword || (input.password !== '' && input.password !== undefined)
+  if (!changing) {
+    checkLogin(login)
+    return { login }
+  }
+  checkCredentials(login, input.password)
+  const salt = random(16)
+  return { login, salt, digest: bytesToHex(passwordDigest(input.password, salt)) }
+}
+
+const ownerRow = (db) => db.prepare('SELECT salt,password_hash FROM super_admin WHERE id=1').first()
+const ownerPasswordMatches = (record, password) =>
+  equalBytes(passwordDigest(password, record.salt), hexToBytes(record.password_hash))
+
+async function superLogin(request, env, input, login) {
+  const db = env.DB
+  const denied = () => invalid('Incorrect user ID or password.', 401)
+  if (login !== 'superadmin') denied()
+  const current = await ownerRow(db)
+  let salt = current?.salt
+  if (!current) {
+    // The bootstrap secret is random, independent of the user's permanent password.
+    // Once the singleton exists this branch cannot be used again.
+    const verifier = env.NOTICEWISE_SUPER_ADMIN_BOOTSTRAP
+    if (
+      !/^[0-9a-f]{64}$/.test(verifier || '') ||
+      !equalBytes(hexToBytes(await hash(input.password)), hexToBytes(verifier))
+    )
+      denied()
+    if (input.newPassword === undefined) return { data: { setupRequired: true } }
+    checkCredentials(login, input.newPassword, true)
+    if (input.newPassword === input.password) invalid('Choose a different permanent password.')
+    salt = random(16)
+    const created = await db
+      .prepare('INSERT INTO super_admin(id,salt,password_hash) VALUES(1,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(salt, bytesToHex(passwordDigest(input.newPassword, salt)))
+      .run()
+    if (!created.meta.changes) invalid('Setup already completed. Log in again.', 409)
+  } else if (!ownerPasswordMatches(current, input.password)) denied()
+  const token = 's.' + random(32)
+  const created = await db
+    .prepare(
+      'INSERT INTO super_sessions(digest,expires,credential_salt) SELECT ?,?,salt FROM super_admin WHERE id=1 AND salt=?',
+    )
+    .bind(await hash(token), Date.now() + 3600000, salt)
+    .run()
+  if (!created.meta.changes) denied()
+  await db
+    .prepare('DELETE FROM auth_limits WHERE bucket=?')
+    .bind(await hash('super-login-id:' + login))
+    .run()
+  if (readCookie(request, '__Host-nwcheck') !== '1') return { data: { ok: true, token } }
+  return { data: { ok: true }, cookie: cookie(token, 3600000) }
+}
+
+export async function changeSuperPassword(db, input) {
+  checkCredentials('superadmin', input?.password, true)
+  checkCredentials('superadmin', input.newPassword, true)
+  if (input.password === input.newPassword) invalid('Choose a different new password.')
+  await throttle(db, 'super-password-change', 10)
+  const current = await ownerRow(db)
+  if (!current || !ownerPasswordMatches(current, input.password))
+    invalid('Current password is incorrect.')
+  const salt = random(16)
+  const [change] = await db.batch([
+    db
+      .prepare('UPDATE super_admin SET salt=?,password_hash=? WHERE id=1 AND salt=?')
+      .bind(salt, bytesToHex(passwordDigest(input.newPassword, salt)), current.salt),
+    db.prepare('DELETE FROM super_sessions WHERE credential_salt=?').bind(current.salt),
+  ])
+  if (!change.meta.changes) invalid('Credentials changed. Log in again.', 409)
+  return { data: { ok: true }, cookie: cookie('') }
 }

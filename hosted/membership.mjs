@@ -1,13 +1,13 @@
 import { departments, years } from '../src/domain.mjs'
 import { invalid } from '../server/validation.mjs'
-import { university, profileInsert, matchesDomain } from './directory.mjs'
+import { matchesDomain } from './directory.mjs'
 
 function identity(request, env) {
   const headers = request.headers
   const id = headers.get('oai-authenticated-user-id')?.trim()
   const email = headers.get('oai-authenticated-user-email')?.trim().toLowerCase()
   if (!id || !email) invalid('Sign in to NoticeWise.', 401)
-  const operator = env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase() === email
+
   let name = ''
   const fullName = headers.get('oai-authenticated-user-full-name')
   if (fullName && headers.get('oai-authenticated-user-full-name-encoding') === 'percent-encoded-utf-8') {
@@ -18,7 +18,7 @@ function identity(request, env) {
         .slice(0, 70)
     } catch {}
   }
-  return { id, email, operator, name: name || email.split('@')[0].slice(0, 70) || 'Member' }
+  return { id, email, name: name || email.split('@')[0].slice(0, 70) || 'Member' }
 }
 
 export async function principal(request, env) {
@@ -31,7 +31,9 @@ export async function principal(request, env) {
     )
     .bind(who.email)
     .first()
-  if (!member) return { ...who, role: who.operator ? 'setup' : 'unassigned' }
+  if (member?.admin || who.email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase())
+    invalid('Use your NoticeWise login.', 401)
+  if (!member) return { ...who, role: 'unassigned' }
   if (!member.active || (member.user_id && member.user_id !== who.id)) invalid('Access denied.', 403)
   if (!member.user_id) {
     // Bind a pre-approved email to one verified Site identity on first sign-in.
@@ -77,43 +79,6 @@ function constraint(error) {
   if (/unique constraint/i.test(String(error)))
     invalid('Unable to register this name or email. Check for an existing assignment.', 409)
   throw error
-}
-export async function register(env, user, data) {
-  if (!user.operator || !['setup', 'faculty'].includes(user.role)) invalid('Access denied.', 403)
-  const name = data?.code
-    ? university(data.code).name
-    : typeof data?.name === 'string'
-      ? data.name.trim().replace(/\s+/g, ' ')
-      : ''
-  if (name.length < 2 || name.length > 260) invalid('Enter a university name.')
-  const email = user.role === 'setup' ? user.email : emailField(data.email)
-  if (user.role === 'faculty' && email === user.email)
-    invalid('Choose a different university administrator.')
-  const campus = data.code
-    ? await env.DB.prepare('SELECT * FROM campus_profiles WHERE code=?').bind(data.code).first()
-    : null
-  const id = campus?.university_id || crypto.randomUUID()
-  if (
-    campus &&
-    (await env.DB.prepare('SELECT id FROM memberships WHERE university_id=? AND admin=1')
-      .bind(id)
-      .first())
-  )
-    invalid('This university already has an administrator.', 409)
-  if (await env.DB.prepare('SELECT id FROM accounts WHERE email=?').bind(email).first())
-    invalid('Use a separate administrator address.', 409)
-  try {
-    await env.DB.batch([
-      ...(!campus
-        ? [env.DB.prepare('INSERT INTO universities (id,name) VALUES (?,?)').bind(id, name)]
-        : []),
-      insert(env.DB, id, email, 'faculty', 1),
-      ...(data.code && !campus ? [profileInsert(env.DB, id, data)] : []),
-    ])
-  } catch (e) {
-    constraint(e)
-  }
-  return { name }
 }
 async function changeMember(db, user, data, env) {
   const id = String(data.id)
@@ -161,7 +126,8 @@ async function changeMember(db, user, data, env) {
     .prepare('SELECT login FROM accounts WHERE ' + where)
     .bind(...key)
     .first()
-  if (account && !/^[a-z0-9][a-z0-9._-]{3,31}$/.test(login)) invalid('Enter a valid user ID.')
+  if (account && (login === 'superadmin' || !/^[a-z0-9][a-z0-9._-]{3,31}$/.test(login)))
+    invalid('Enter a valid user ID.')
   if (
     !account &&
     email !== member.email &&
@@ -256,7 +222,7 @@ export async function manage(env, user, data) {
   } else if (data !== undefined) invalid('Unknown membership action.')
   const { results } = await db
     .prepare(
-      'SELECT m.id,m.email,m.role,m.admin,m.department,m.year,m.active,COALESCE(a.first_name,m.first_name) AS firstName,COALESCE(a.last_name,m.last_name) AS lastName,a.login,a.created FROM memberships m LEFT JOIN accounts a ON a.membership=m.id WHERE m.university_id=? ORDER BY m.admin DESC,m.email',
+      'SELECT m.id,CASE WHEN m.admin=1 THEN NULL ELSE m.email END AS email,m.role,m.admin,m.department,m.year,m.active,COALESCE(a.first_name,m.first_name) AS firstName,COALESCE(a.last_name,m.last_name) AS lastName,a.login,a.created FROM memberships m LEFT JOIN accounts a ON a.membership=m.id WHERE m.university_id=? ORDER BY m.admin DESC,m.email',
     )
     .bind(user.universityId)
     .all()

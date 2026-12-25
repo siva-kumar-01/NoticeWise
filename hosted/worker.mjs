@@ -2,8 +2,9 @@
 import { invalid } from '../server/validation.mjs'
 import { list, publish, removeNotice } from './notices.mjs'
 
-import { principal, register, manage } from './membership.mjs'
-import { authenticate, accountSession, checkCookie, administration } from './accounts.mjs'
+import { principal, manage } from './membership.mjs'
+import { authenticate, accountSession, checkCookie, changeSuperPassword } from './accounts.mjs'
+import { manageAdmins } from './super.mjs'
 import { publicDirectory } from './directory.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
@@ -56,7 +57,7 @@ export async function handle(request, env, assets = {}) {
         const configured = new Map(profiles.map((p) => [p.code, p.domain]))
         return json(publicDirectory.map((u) => ({ ...u, domain: configured.get(u.code) || u.domain })))
       }
-      const auth = /^\/api\/auth\/(register|login|admin-login|logout)$/.exec(url.pathname)
+      const auth = /^\/api\/auth\/(register|login|admin-login|super-login|logout)$/.exec(url.pathname)
       if (auth) {
         if (request.method !== 'POST') invalid('Method not allowed.', 405)
         const result = await authenticate(request, env, auth[1], await body(request, url))
@@ -64,19 +65,32 @@ export async function handle(request, env, assets = {}) {
       }
       const user = (await accountSession(request, env.DB)) || (await principal(request, env))
       if (url.pathname === '/api/session' && request.method === 'GET') return json(user)
-      if (url.pathname === '/api/universities' && request.method === 'POST' && user.role === 'setup')
-        return json(await register(env, user, await body(request, url)), 201)
+      if (user.role === 'superadmin') {
+        if (url.pathname === '/api/super/admins' && ['GET', 'POST'].includes(request.method))
+          return json(
+            await manageAdmins(
+              env.DB,
+              user,
+              request.method === 'GET' ? undefined : await body(request, url),
+            ),
+          )
+        if (url.pathname === '/api/super/password' && request.method === 'POST') {
+          const result = await changeSuperPassword(env.DB, await body(request, url))
+          return json(result.data, 200, result.cookie)
+        }
+        invalid('Access denied.', 403)
+      }
       if (!user.membership || request.headers.get('x-noticewise-membership') !== user.membership)
         invalid('Sign in again.', 403)
-      if (url.pathname === '/api/universities' && request.method === 'POST')
-        return json(await register(env, user, await body(request, url)), 201)
       if (url.pathname === '/api/admin/delete-notice' && request.method === 'POST')
         return json(await removeNotice(env.DB, user, await body(request, url)))
-      if (url.pathname === '/api/admin/settings') {
-        if (request.method === 'GET') return json(await administration(env.DB, user))
-        if (request.method === 'POST')
-          return json(await administration(env.DB, user, await body(request, url)))
-        invalid('Method not allowed.', 405)
+      if (url.pathname === '/api/admin/settings' && user.admin && request.method === 'GET') {
+        const campus = await env.DB.prepare(
+          'SELECT code,domain FROM campus_profiles WHERE university_id=?',
+        )
+          .bind(user.universityId)
+          .first()
+        return json({ campus, login: user.login })
       }
       if (url.pathname === '/api/faculty/members') {
         if (request.method === 'GET') return json(await manage(env, user))

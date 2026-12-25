@@ -1,22 +1,21 @@
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect } from 'react'
 import { University, Users, GraduationCap, ShieldCheck, CalendarClock, History } from 'lucide-react'
 import { departments, years } from './domain.mjs'
 import './access.css'
-import { AuthForm, authHeaders, CampusPicker, type Campus } from './auth'
+import { AuthForm, authHeaders, type Campus } from './auth'
 
 export interface Session {
   id: string
   login?: string
   email: string
   name: string
-  role: 'faculty' | 'student' | 'setup' | 'unassigned'
+  role: 'faculty' | 'student' | 'superadmin' | 'unassigned'
   university?: string
   universityId?: string
   membership?: string
   department?: string
   year?: string
   admin?: boolean
-  operator?: boolean
 }
 export const signOut = '/signout-with-chatgpt?return_to=%2F'
 const signIn = '/signin-with-chatgpt?return_to=%2F'
@@ -36,7 +35,7 @@ export async function api(path: string, account: Session, data?: unknown) {
   if (!response.ok) throw Error(result.error || 'Please try again.')
   return result
 }
-function Brand() {
+export function Brand() {
   return (
     <div className="brand">
       <img src="/mark.svg" alt="" />
@@ -70,16 +69,7 @@ export function Welcome({ account, status }: { account?: Session; status: string
           </div>
         </section>
         <section className="accessCard">
-          {account?.role === 'setup' ? (
-            <>
-              <div className="entryIcon">
-                <University />
-              </div>
-              <h2>Set up your university</h2>
-              <p>Register your campus to start as its faculty administrator.</p>
-              <Register account={account} />
-            </>
-          ) : account?.role === 'unassigned' ? (
+          {account?.role === 'unassigned' ? (
             <>
               <div className="entryIcon">
                 <GraduationCap />
@@ -146,234 +136,30 @@ export function Welcome({ account, status }: { account?: Session; status: string
     </main>
   )
 }
-function Register({ account }: { account: Session }) {
-  const initial = account.role === 'setup'
-  const [campus, setCampus] = useState<Campus>()
-  const [domain, setDomain] = useState('')
-  const [seed, setSeed] = useState(0)
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState('')
-  const [done, setDone] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    setDone('')
-    try {
-      if (!campus) throw Error('Select a university from the list.')
-      const result = await api('universities', account, { code: campus.code, domain, email })
-      if (initial) {
-        location.reload()
-        return
-      }
-      setCampus(undefined)
-      setDomain('')
-      setSeed((s) => s + 1)
-      setEmail('')
-      setDone(result.name + ' is ready. Its administrator can now use managed sign-in.')
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <form className="form" onSubmit={submit}>
-      <CampusPicker
-        key={seed}
-        value={campus}
-        onChange={(u) => {
-          setCampus(u)
-          setDomain(u?.domain || '')
-        }}
-      />
-      <label>
-        University email domain
-        <input
-          required
-          value={domain}
-          onChange={(e) => setDomain(e.target.value)}
-          placeholder="university.ac.in"
-        />
-      </label>
-      {initial ? (
-        <div className="fine">University administrator · {account.email}</div>
-      ) : (
-        <label>
-          University administrator email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {done && (
-        <p role="status" className="intro">
-          {done}
-        </p>
-      )}
-      <button className="btn primary" disabled={busy}>
-        {busy ? 'Registering…' : 'Register university'}
-      </button>
-    </form>
-  )
-}
 export function AdminSettings({ account }: { account: Session }) {
-  const [info, setInfo] = useState<{
-    campus?: Campus
-    login?: string
-    waiting: Array<{ name: string; code: string }>
-  }>()
-  const [selected, setSelected] = useState<Campus>()
-  const [domain, setDomain] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [info, setInfo] = useState<{ campus: Campus }>()
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState('')
-  async function load(data?: Record<string, unknown>) {
-    setBusy(true)
-    setError('')
-    setSaved('')
-    try {
-      const value = await api('admin/settings', account, data)
-      setInfo(value)
-      if (data)
-        setSaved(
-          data.action === 'link'
-            ? 'University connected.'
-            : 'Saved. Use the Admin tab with your user ID and password.',
-        )
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
   useEffect(() => {
-    void load()
-  }, [])
+    void api('admin/settings', account)
+      .then(setInfo)
+      .catch((err) => setError(err.message))
+  }, [account])
   return (
     <section className="dialogBody form adminArea">
       <h3>{account.university}</h3>
-      {info && !info.campus && account.operator && (
-        <form
-          className="form review"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (selected) void load({ action: 'link', code: selected.code, domain })
-          }}
-        >
-          <h3>Connect your university</h3>
-          <p>Choose the matching AISHE record and confirm the email domain. This link is permanent.</p>
-          <CampusPicker
-            value={selected}
-            onChange={(u) => {
-              setSelected(u)
-              setDomain(u?.domain || '')
-            }}
-          />
-          <label>
-            University email domain
-            <input
-              required
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="university.ac.in"
-            />
-          </label>
-          <button className="btn primary" disabled={!selected || busy}>
-            Connect university
-          </button>
-        </form>
-      )}
       {info?.campus && (
-        <>
-          <p className="muted">
-            {info.campus.code} · @{info.campus.domain}
-          </p>
-          {account.login ? (
-            <p>
-              Signed in as {account.login}. To reset your admin credentials, sign out and use the managed
-              sign-in link on the Admin tab.
-            </p>
-          ) : (
-            <form
-              className="form review"
-              onSubmit={(e) => {
-                e.preventDefault()
-                const form = e.currentTarget
-                const fields = Object.fromEntries(new FormData(form))
-                if (fields.password !== fields.confirm) return setError('Passwords must match.')
-                void load({ action: 'credentials', login: fields.login, password: fields.password })
-                form.reset()
-              }}
-            >
-              <h3>{info.login ? 'Change admin login' : 'Set up admin login'}</h3>
-              <p>
-                Choose credentials for the Admin tab. This signs out existing password sessions for this
-                administrator.
-              </p>
-              <label>
-                Admin user ID
-                <input
-                  name="login"
-                  required
-                  minLength={4}
-                  maxLength={32}
-                  autoComplete="username"
-                  defaultValue={info.login || ''}
-                />
-              </label>
-              <label>
-                New admin password
-                <input
-                  name="password"
-                  required
-                  type="password"
-                  minLength={12}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  placeholder="At least 12 characters"
-                />
-              </label>
-              <label>
-                Confirm admin password
-                <input name="confirm" type="password" required autoComplete="new-password" />
-              </label>
-              <button className="btn primary" disabled={busy}>
-                Save admin login
-              </button>
-            </form>
-          )}
-        </>
-      )}
-      {error && (
-        <div role="alert" className="error">
-          {error}
-        </div>
-      )}
-      {saved && (
-        <p role="status" className="intro">
-          {saved}
+        <p className="muted">
+          {info.campus.code} · @{info.campus.domain}
         </p>
       )}
-      {account.operator && (
-        <>
-          <h3>Appoint another university’s admin</h3>
-          <p className="muted">
-            Enter the appointed administrator’s ChatGPT email. They can use Admin → Sign in with ChatGPT
-            to set their own user ID and password.
-          </p>
-          {info?.waiting?.length ? (
-            <div className="intro">
-              Universities without an admin:{' '}
-              {info.waiting.map((x) => x.name + ' (' + x.code + ')').join(', ')}
-            </div>
-          ) : null}
-          <Register account={account} />
-        </>
+      <p>
+        Admin user ID <strong>{account.login}</strong>
+      </p>
+      <p>For a new user ID or password, contact the NoticeWise super admin.</p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
       )}
     </section>
   )
@@ -530,7 +316,7 @@ export function Members({ account }: { account: Session }) {
   const show = rows.filter(
     (m) =>
       (filter === 'all' || (!m.admin && m.role === filter)) &&
-      [m.email, m.login, m.firstName, m.lastName, m.department]
+      [m.email || '', m.login, m.firstName, m.lastName, m.department]
         .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
@@ -610,7 +396,7 @@ export function Members({ account }: { account: Session }) {
                     {!m.active ? ' · Disabled' : ''}
                   </b>
                 </div>
-                {(m.login || m.firstName) && <div>{m.email}</div>}
+                {m.email && (m.login || m.firstName) && <div>{m.email}</div>}
                 <p className="fine">
                   {[
                     m.login && 'ID: ' + m.login,

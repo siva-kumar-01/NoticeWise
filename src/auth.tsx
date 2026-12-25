@@ -175,19 +175,23 @@ export function AuthForm({ signIn }: { signIn: string }) {
   const [register, setRegister] = useState(false)
   const [campus, setCampus] = useState<Campus>()
   const [role, setRole] = useState('student')
-  const [login, setLogin] = useState('')
+  const [login, setLogin] = useState(location.hash === '#super-admin' ? 'superadmin' : '')
   const [show, setShow] = useState(false)
   const [admin, setAdmin] = useState(false)
+  const [owner, setOwner] = useState(location.hash === '#super-admin')
+  const [setup, setSetup] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const student = role === 'student'
-  function switchTo(signup: boolean, asAdmin = false) {
-    if (signup === register && admin === asAdmin) return
+  function switchTo(signup: boolean, asAdmin = false, superAdmin = false) {
+    if (signup === register && admin === asAdmin && owner === superAdmin) return
+    setOwner(superAdmin)
+    setSetup(false)
     setAdmin(asAdmin)
     setRegister(signup)
     setShow(false)
-    setLogin('')
+    setLogin(superAdmin ? 'superadmin' : '')
     setError('')
     setNote('')
     setCampus(undefined)
@@ -197,13 +201,23 @@ export function AuthForm({ signIn }: { signIn: string }) {
     setError('')
     if (register && !campus) return setError('Choose a university from the search results.')
     const data = Object.fromEntries(new FormData(e.currentTarget))
+    if (setup && data.newPassword !== data.confirm) return setError('New passwords must match.')
+    delete data.confirm
     setBusy(true)
     try {
-      const result = await post(register ? 'register' : admin ? 'admin-login' : 'login', {
-        ...data,
-        code: campus?.code,
-        role: register ? role : undefined,
-      })
+      const result = await post(
+        owner ? 'super-login' : register ? 'register' : admin ? 'admin-login' : 'login',
+        {
+          ...data,
+          code: campus?.code,
+          role: register ? role : undefined,
+        },
+      )
+      if (result.setupRequired) {
+        setSetup(true)
+        setShow(false)
+        return
+      }
       if (result.registered) {
         setRegister(false)
         setShow(false)
@@ -225,7 +239,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
         <button
           type="button"
           disabled={busy}
-          aria-pressed={!register && !admin}
+          aria-pressed={!register && !admin && !owner}
           onClick={() => switchTo(false)}
         >
           Log in
@@ -236,20 +250,42 @@ export function AuthForm({ signIn }: { signIn: string }) {
         <button type="button" disabled={busy} aria-pressed={admin} onClick={() => switchTo(false, true)}>
           Admin
         </button>
+        <button
+          type="button"
+          disabled={busy}
+          aria-pressed={owner}
+          onClick={() => switchTo(false, false, true)}
+        >
+          Super admin
+        </button>
       </div>
       <div className="authTitle">
-        <h2>{register ? 'Create your account' : admin ? 'University admin login' : 'Welcome back'}</h2>
+        <h2>
+          {owner
+            ? setup
+              ? 'Set your password'
+              : 'Super admin login'
+            : register
+              ? 'Create your account'
+              : admin
+                ? 'University admin login'
+                : 'Welcome back'}
+        </h2>
         <p role="status">
-          {register
-            ? 'Choose your role at your university.'
-            : admin
-              ? 'Use the administrator credentials assigned to your university.'
-              : note || 'Log in to your university dashboard.'}
+          {owner
+            ? setup
+              ? 'Choose a permanent password to finish setup. Your temporary password will expire.'
+              : 'Manage administrator access across universities.'
+            : register
+              ? 'Choose your role at your university.'
+              : admin
+                ? 'Use the administrator credentials assigned to your university.'
+                : note || 'Log in to your university dashboard.'}
         </p>
       </div>
       <form
         className="form credentials"
-        key={register ? 'register' : admin ? 'admin' : 'login'}
+        key={owner ? 'owner' : register ? 'register' : admin ? 'admin' : 'login'}
         onSubmit={submit}
       >
         {register && (
@@ -327,6 +363,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
             autoComplete="username"
             required
             value={login}
+            readOnly={setup}
             onChange={(e) => setLogin(e.target.value)}
             minLength={4}
             maxLength={32}
@@ -335,9 +372,10 @@ export function AuthForm({ signIn }: { signIn: string }) {
         </label>
         <div className="pwField">
           <label>
-            Password
+            {setup ? 'Temporary password' : 'Password'}
             <input
               name="password"
+              readOnly={setup}
               placeholder={register ? 'At least 12 characters' : 'Enter your password'}
               type={show ? 'text' : 'password'}
               required
@@ -354,6 +392,33 @@ export function AuthForm({ signIn }: { signIn: string }) {
             {show ? <EyeOff /> : <Eye />}
           </button>
         </div>
+        {setup && (
+          <>
+            <label>
+              New password
+              <input
+                autoComplete="new-password"
+                name="newPassword"
+                required
+                minLength={12}
+                maxLength={128}
+                placeholder="At least 12 characters"
+                type="password"
+              />
+            </label>
+            <label>
+              Confirm new password
+              <input
+                autoComplete="new-password"
+                name="confirm"
+                required
+                minLength={12}
+                maxLength={128}
+                type="password"
+              />
+            </label>
+          </>
+        )}
         {error && (
           <div className="error" role="alert">
             {error}
@@ -368,14 +433,18 @@ export function AuthForm({ signIn }: { signIn: string }) {
         <button className="btn primary" type="submit" disabled={busy}>
           {busy
             ? 'Please wait…'
-            : register
-              ? 'Register as ' + (student ? 'student' : 'faculty')
-              : admin
-                ? 'Log in as admin'
-                : 'Log in'}
+            : owner
+              ? setup
+                ? 'Save password and log in'
+                : 'Log in as super admin'
+              : register
+                ? 'Register as ' + (student ? 'student' : 'faculty')
+                : admin
+                  ? 'Log in as admin'
+                  : 'Log in'}
         </button>
       </form>
-      {!register && !admin && (
+      {!register && !admin && !owner && (
         <div className="authFoot">
           New to NoticeWise?{' '}
           <button className="link" type="button" onClick={() => switchTo(true)}>
@@ -383,11 +452,9 @@ export function AuthForm({ signIn }: { signIn: string }) {
           </button>
         </div>
       )}
-      {!register && (
+      {!register && !admin && !owner && (
         <div className="legacy">
-          <span>
-            {admin ? 'First-time admin setup or password change' : 'Existing managed accounts'}
-          </span>
+          <span>Existing students and faculty</span>
           <a className="link" href={signIn} target="_top">
             Sign in with ChatGPT
           </a>

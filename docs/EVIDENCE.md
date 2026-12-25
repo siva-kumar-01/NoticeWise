@@ -100,7 +100,7 @@ The next iteration adds public registration, campus review and user ID and passw
 
 [Desktop registration](screens/student-register.png) · [Phone registration](screens/student-register-phone.png) · [Login](screens/public-login.png)
 
-## Direct signup and university administration (version 4)
+## Direct signup and university administration (version 4, earlier admin setup)
 
 On 25 December 2026 Codex implemented immediate registration, separate admin login, campus member management, recipient selection and shared reminders. No subagents were used in this change. The model was identified as GPT-6. No reasoning-effort setting was exposed.
 
@@ -112,6 +112,18 @@ On 25 December 2026 Codex implemented immediate registration, separate admin log
 - Registration currently checks the campus code and domain, with no proof of mailbox ownership or role. Personal deadlines stay on the device. See [the operational limits and admin setup](HOSTING.md).
 
 [Admin dashboard](screens/admin-dashboard.png) · [Roster](screens/enrollment.png) · [Mobile login](screens/public-phone.png)
+
+## Password-only administration (version 5)
+
+On 25 December 2026 Codex (GPT-6) implemented a dedicated super admin login and removed managed sign-in for university administrators. No delegated agents were used. A reasoning-effort setting was not available.
+
+- `npm test` passed 29 cases including first-use setup, session expiry, authorization, admin credential replacement, disable, re-enable, deletion, stale changes and preservation of an existing university. The initial first-login test exposed a missing method on the local D1 adapter. Adding support for a query without parameters fixed the test environment.
+- `npm run build:site` and the deployment build produced identical Worker digests. The release appends migration 0004. `npm run release` and `npm run test:release` passed for the separate local demonstration.
+- All eight `npm run test:browser` scenarios passed. A fictional super admin chose a permanent password, created an administrator, renamed the account on a mobile viewport and signed out. The university admin signed in using the new ID and managed a reminder. Screenshots use test data only.
+- Sites confirmed public publication. A fresh request returned the new app with HTTP 200. Anonymous requests to the session, super admin list, campus admin settings, roster and both notice feeds returned HTTP 401. The first-login check reached the permanent-password prompt without completing owner setup or creating live test accounts.
+- A super admin can issue or reset login credentials for every university and therefore holds a position of trust. The dedicated session cannot query the contents of a university workspace directly. The temporary password is invalid after initial setup. There is no self-service recovery for a lost permanent owner password.
+
+[Super admin login](screens/super-login.png) · [Dashboard](screens/super-dashboard.png) · [Mobile view](screens/super-phone.png)
 
 ## Release limits
 

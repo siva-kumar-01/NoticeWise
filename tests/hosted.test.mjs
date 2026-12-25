@@ -22,7 +22,12 @@ function setup(t) {
     handle(
       new Request(origin + path, {
         method: 'POST',
-        headers: { ...headers, origin, 'Content-Type': 'application/json', ...extra },
+        headers: {
+          ...(extra['x-noticewise-membership'] || extra['oai-authenticated-user-email'] ? {} : headers),
+          origin,
+          'Content-Type': 'application/json',
+          ...extra,
+        },
         body: JSON.stringify(body),
       }),
       env,
@@ -34,13 +39,22 @@ test('private endpoints reject anonymous requests and unapproved identities befo
   for (const path of ['/api/notices', '/api/faculty/notices', '/api/student/notices']) {
     assert.equal((await get(path, {})).status, 401)
     assert.equal(
-      (await get(path, { ...headers, 'oai-authenticated-user-email': 'other@example.test' })).status,
+      (
+        await get(path, {
+          'oai-authenticated-user-id': 'other',
+          'oai-authenticated-user-email': 'other@example.test',
+        })
+      ).status,
       403,
     )
   }
   assert.equal(
-    (await send({ ...draft, role: 'owner' }, { 'oai-authenticated-user-email': 'other@example.test' }))
-      .status,
+    (
+      await send(
+        { ...draft, role: 'owner' },
+        { 'oai-authenticated-user-id': 'other', 'oai-authenticated-user-email': 'other@example.test' },
+      )
+    ).status,
     403,
   )
   const session = await get('/api/session')
@@ -71,11 +85,25 @@ test('hosted source attribution, per-user storage, atomic revision conflict and 
   const n = await first.json()
   assert.equal(n.source, 'Alex Rao')
   assert.equal(
-    (await get('/api/faculty/notices', { ...headers, 'oai-authenticated-user-id': 'second-id' })).status,
+    (
+      await get('/api/faculty/notices', {
+        'x-noticewise-membership': 'm1',
+        'oai-authenticated-user-email': 'faculty@example.test',
+        'oai-authenticated-user-id': 'second-id',
+      })
+    ).status,
     403,
   )
   assert.equal(
-    (await send({ ...n, title: 'Override' }, { 'oai-authenticated-user-id': 'second-id' })).status,
+    (
+      await send(
+        { ...n, title: 'Override' },
+        {
+          'oai-authenticated-user-email': 'faculty@example.test',
+          'oai-authenticated-user-id': 'second-id',
+        },
+      )
+    ).status,
     403,
   )
   const results = await Promise.all([
@@ -92,7 +120,6 @@ test('hosted source attribution, per-user storage, atomic revision conflict and 
 test('roles are mutually exclusive, including for the owner and the legacy endpoint', async (t) => {
   const { get, send, headers, student } = setup(t)
   const faculty = {
-    ...headers,
     'oai-authenticated-user-email': 'faculty@example.test',
     'oai-authenticated-user-id': 'other-faculty',
     'x-noticewise-membership': 'm3',
@@ -130,14 +157,8 @@ test('student audience comes from the roster and inaccessible revision text stay
 
 test('two universities cannot share notices, revisions, enrollment or management access', async (t) => {
   const { get, send, headers, student } = setup(t)
-  const dean = {
-    ...headers,
-    'oai-authenticated-user-email': 'dean@example.test',
-    'oai-authenticated-user-id': 'south-faculty',
-    'x-noticewise-membership': 'm4',
-  }
+  const dean = southAdmin
   const lucy = {
-    ...headers,
     'oai-authenticated-user-email': 'lucy@example.test',
     'oai-authenticated-user-id': 'south-student',
     'x-noticewise-membership': 'm5',
@@ -174,42 +195,25 @@ test('two universities cannot share notices, revisions, enrollment or management
   assert.equal((await get(url, student)).status, 403)
   assert.equal((await get(url, lucy)).status, 200)
 })
-test('only the operator can register a campus and membership is single-role and unique', async (t) => {
-  const { get, send, headers, student } = setup(t)
-  const add = { name: 'East Institute', email: 'east@example.test' }
-  const route = '/api/universities'
-  assert.equal((await send(add, student, route)).status, 403)
-  assert.equal((await send(add, headers, route)).status, 201)
-  const east = { 'oai-authenticated-user-id': 'east-admin', 'oai-authenticated-user-email': add.email }
-  const user = await (await get('/api/session', east)).json()
-  assert.equal(user.university, add.name)
-  assert.equal(user.admin, true)
-  assert.equal(user.role, 'faculty')
-  east['x-noticewise-membership'] = user.membership
-  assert.equal((await send({ ...add, name: 'West' }, east, route)).status, 403)
-  const path = '/api/faculty/members'
-  assert.equal(
-    (await send({ action: 'add', email: 'student@example.test', role: 'faculty' }, east, path)).status,
-    409,
-  )
-  assert.equal(
-    (await send({ action: 'add', email: 'new@example.test', role: 'student' }, east, path)).status,
-    400,
-  )
+test('campus admins cannot appoint administrators or use managed sign-in', async (t) => {
+  const { get, send, headers } = setup(t)
   assert.equal(
     (
-      await send(
-        { action: 'add', email: 'new@example.test', role: 'student', department: 'Civil', year: '1' },
-        east,
-        path,
-      )
+      await get('/api/session', {
+        'oai-authenticated-user-email': 'owner@example.test',
+        'oai-authenticated-user-id': 'local-test-owner',
+      })
     ).status,
-    200,
+    401,
   )
-  assert.equal(
-    (await get('/api/session', { ...east, 'oai-authenticated-user-id': 'different' })).status,
-    403,
-  )
+  for (const route of ['/api/universities', '/api/super/admins', '/api/admin/settings']) {
+    assert.equal((await send({ action: 'save', role: 'superadmin' }, headers, route)).status, 403)
+  }
+  const path = '/api/faculty/members'
+  const add = { action: 'add', email: 'new@iitm.ac.in', role: 'student' }
+  assert.equal((await send(add, headers, path)).status, 400)
+  assert.equal((await send({ ...add, department: 'Civil', year: '1' }, headers, path)).status, 200)
+  assert.equal((await send({ ...add, role: 'faculty' }, headers, path)).status, 409)
 })
 
 function staff(id, account, email) {
@@ -220,7 +224,7 @@ function staff(id, account, email) {
   }
 }
 const northTeacher = staff('m3', 'other-faculty', 'faculty')
-const southAdmin = staff('m4', 'south-faculty', 'dean')
+const southAdmin = { 'x-noticewise-membership': 'm4', 'x-noticewise-session': '4'.repeat(64) }
 const deletePath = '/api/admin/delete-notice'
 const staffPath = '/api/faculty/notices'
 

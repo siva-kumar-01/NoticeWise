@@ -46,6 +46,7 @@ import {
 } from './model'
 import { Modal, Empty, DeadlineItem, NoticeCard, AskForm, Assistant, Detail } from './ui'
 import { Welcome, Members, AdminSettings, api, scope, type Session } from './access'
+import { SuperAdmin } from './super'
 import { authHeaders, logout } from './auth'
 import { Editor, Settings } from './editor'
 import './style.css'
@@ -108,7 +109,11 @@ function PrivateWorkspace() {
         if (!response.ok) throw Error()
         const user = await response.json()
         if (!active) return
-        if (!user.id || !['student', 'faculty', 'setup', 'unassigned'].includes(user.role) || !user.name)
+        if (
+          !user.id ||
+          !['student', 'faculty', 'superadmin', 'unassigned'].includes(user.role) ||
+          !user.name
+        )
           return end()
         if (user.role === 'student' && (!user.department || !user.year)) return end()
         if (user.membership)
@@ -147,6 +152,7 @@ function PrivateWorkspace() {
       document.removeEventListener('visibilitychange', resume)
     }
   }, [])
+  if (account?.role === 'superadmin') return <SuperAdmin account={account} />
   if (account?.membership && account.universityId && ['student', 'faculty'].includes(account.role))
     return <App key={JSON.stringify(account)} account={account} />
   return <Welcome account={account} status={status} />
@@ -753,7 +759,7 @@ function App({ account }: { account?: Session }) {
               <button onClick={() => setPopup('adminSettings')}>
                 <Gear />
                 <span>
-                  Admin login<small>University settings</small>
+                  Admin account<small>University settings</small>
                 </span>
               </button>
             </section>

@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { fixture } from './fixture.mjs'
+import { fixture, temporary } from './fixture.mjs'
 import { existsSync } from 'node:fs'
 
-async function withWorker(page, run) {
+async function withWorker(page, run, seed = false) {
   test.skip(!existsSync('.tmp/site-build/server/index.js'), 'Run npm run build:site first')
   const { default: worker } = await import('../.tmp/site-build/server/index.js')
-  const { env, headers, student, close } = fixture(false)
+  const { env, headers, student, close } = fixture(seed)
   delete headers['x-noticewise-membership']
   delete student['x-noticewise-membership']
   student['oai-authenticated-user-email'] = 'student@iitm.ac.in'
@@ -44,95 +44,96 @@ async function withWorker(page, run) {
 }
 
 test('faculty and student sessions stay separate on the same device', async ({ page }) => {
-  await withWorker(page, async ({ headers, student, setIdentity }) => {
-    await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveAttribute(
-      'href',
-      '/signin-with-chatgpt?return_to=%2F',
-    )
-    await page.evaluate(() => document.fonts.ready)
-    await page.screenshot({ path: '.tmp/public-login.png' })
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.screenshot({ path: '.tmp/public-phone.png' })
-    await page.setViewportSize({ width: 1440, height: 940 })
-    setIdentity(student)
-    await page.reload()
-    await expect(page.getByText('Join your university')).toBeVisible()
-    await expect(page.locator('.notice')).toHaveCount(0)
-    setIdentity(headers)
-    await page.reload()
-    await page.getByLabel('University name').fill('IIT Madras')
-    await page.getByRole('option', { name: /U-0456/ }).click()
-    await page.getByRole('button', { name: 'Register university' }).click()
-    await expect(page.getByText('Admin', { exact: true })).toBeVisible()
-    await page.screenshot({ path: '.tmp/admin-dashboard.png' })
-    await page.getByRole('button', { name: 'Members', exact: true }).click()
-    await page.getByRole('button', { name: 'Add managed account' }).click()
-    await page.getByLabel('Member email').fill('student@iitm.ac.in')
-    await page.getByRole('combobox', { name: 'Year', exact: true }).selectOption('3')
-    await page.getByRole('button', { name: 'Add member' }).click()
-    await expect(page.getByText('student@iitm.ac.in', { exact: true })).toBeVisible()
-    await page.screenshot({ path: '.tmp/enrollment.png' })
-    await page.getByRole('dialog').getByLabel('Close').click()
-    await expect(page.getByText(/Student preview|Switch to student|Student settings/)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Deadlines', exact: true })).toHaveCount(0)
-    await page.getByLabel('Account menu').click()
-    await expect(page.getByText(/Student preview|Switch to student|Student settings/)).toHaveCount(0)
-    await page.getByLabel('Account menu').click()
-    await page.getByText('Create notice').click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByText('Try sample').click()
-    await dialog.getByText('Generate draft').click()
-    await expect(dialog.getByLabel('Published by')).toHaveValue('Alex Rao')
-    await expect(dialog.getByLabel('Published by')).not.toBeEditable()
-    await dialog.getByText('Review notice').click()
-    await dialog.getByText('Publish notice').click()
-    await expect(page.locator('.notice')).toHaveCount(1)
-    await page.reload()
-    await expect(page.locator('.notice')).toHaveCount(1)
-    await expect(page.getByText('Create notice')).toBeVisible()
-    setIdentity(student)
-    await page.evaluate(() => {
-      localStorage.setItem('nw-faculty', 'true')
-      localStorage.setItem('nw-user-student%3Alocal-student:faculty', 'true')
-    })
-    await page.reload()
-    await expect(page.getByText('Student', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Members', exact: true })).toHaveCount(0)
-    await expect(page.getByText('Create notice')).toHaveCount(0)
-    await expect(page.getByText('Switch to faculty')).toHaveCount(0)
-    await expect(page.locator('.notice')).toHaveCount(1)
-    await page.locator('.notice h3 button').click()
-    await expect(page.getByRole('dialog').getByText('Revise notice')).toHaveCount(0)
-    await page.getByRole('dialog').getByLabel('Close').click()
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await expect(page.getByRole('dialog').getByText('Computer Science · Year 3')).toBeVisible()
-    await expect(page.getByRole('dialog').getByLabel('Department')).toHaveCount(0)
-    await page.getByRole('dialog').getByLabel('Close').click()
-    await page.getByLabel('Account menu').click()
-    await expect(page.getByText('Switch to faculty')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Sign out' })).toHaveAttribute(
-      'href',
-      '/signout-with-chatgpt?return_to=%2F',
-    )
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready
-    })
-    setIdentity({})
-    await page.evaluate(() => window.dispatchEvent(new Event('online')))
-    await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toBeVisible()
-    await expect(page.locator('.notice')).toHaveCount(0)
-    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
-      'Data Structures Lab Report',
-    )
-    expect(
+  await withWorker(
+    page,
+    async ({ headers, student, setIdentity }) => {
+      await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveAttribute(
+        'href',
+        '/signin-with-chatgpt?return_to=%2F',
+      )
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: '.tmp/public-login.png' })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.screenshot({ path: '.tmp/public-phone.png' })
+      await page.setViewportSize({ width: 1440, height: 940 })
+      setIdentity(student)
+      await page.reload()
+      await expect(page.getByText('Join your university')).toBeVisible()
+      await expect(page.locator('.notice')).toHaveCount(0)
+      setIdentity(headers)
+      await page.reload()
+      await expect(page.getByText('Admin', { exact: true })).toBeVisible()
+      await page.screenshot({ path: '.tmp/admin-dashboard.png' })
+      await page.getByRole('button', { name: 'Members', exact: true }).click()
+      await page.getByRole('button', { name: 'Add managed account' }).click()
+      await page.getByLabel('Member email').fill('student@iitm.ac.in')
+      await page.getByRole('combobox', { name: 'Year', exact: true }).selectOption('3')
+      await page.getByRole('button', { name: 'Add member' }).click()
+      await expect(page.getByText('student@iitm.ac.in', { exact: true })).toBeVisible()
+      await page.screenshot({ path: '.tmp/enrollment.png' })
+      await page.getByRole('dialog').getByLabel('Close').click()
+      await expect(page.getByText(/Student preview|Switch to student|Student settings/)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Deadlines', exact: true })).toHaveCount(0)
+      await page.getByLabel('Account menu').click()
+      await expect(page.getByText(/Student preview|Switch to student|Student settings/)).toHaveCount(0)
+      await page.getByLabel('Account menu').click()
+      await page.getByText('Create notice').click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByText('Try sample').click()
+      await dialog.getByText('Generate draft').click()
+      await expect(dialog.getByLabel('Published by')).toHaveValue('Alex Rao')
+      await expect(dialog.getByLabel('Published by')).not.toBeEditable()
+      await dialog.getByText('Review notice').click()
+      await dialog.getByText('Publish notice').click()
+      await expect(page.locator('.notice')).toHaveCount(1)
+      await page.reload()
+      await expect(page.locator('.notice')).toHaveCount(1)
+      await expect(page.getByText('Create notice')).toBeVisible()
+      setIdentity(student)
+      await page.evaluate(() => {
+        localStorage.setItem('nw-faculty', 'true')
+        localStorage.setItem('nw-user-student%3Alocal-student:faculty', 'true')
+      })
+      await page.reload()
+      await expect(page.getByText('Student', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Members', exact: true })).toHaveCount(0)
+      await expect(page.getByText('Create notice')).toHaveCount(0)
+      await expect(page.getByText('Switch to faculty')).toHaveCount(0)
+      await expect(page.locator('.notice')).toHaveCount(1)
+      await page.locator('.notice h3 button').click()
+      await expect(page.getByRole('dialog').getByText('Revise notice')).toHaveCount(0)
+      await page.getByRole('dialog').getByLabel('Close').click()
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await expect(page.getByRole('dialog').getByText('Computer Science · Year 3')).toBeVisible()
+      await expect(page.getByRole('dialog').getByLabel('Department')).toHaveCount(0)
+      await page.getByRole('dialog').getByLabel('Close').click()
+      await page.getByLabel('Account menu').click()
+      await expect(page.getByText('Switch to faculty')).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'Sign out' })).toHaveAttribute(
+        'href',
+        '/signout-with-chatgpt?return_to=%2F',
+      )
       await page.evaluate(async () => {
-        const names = await caches.keys()
-        return (await Promise.all(names.map(async (key) => (await caches.open(key)).keys())))
-          .flat()
-          .some((item) => item.url.includes('/api/'))
-      }),
-    ).toBeFalsy()
-  })
+        await navigator.serviceWorker.ready
+      })
+      setIdentity({})
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toBeVisible()
+      await expect(page.locator('.notice')).toHaveCount(0)
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+        'Data Structures Lab Report',
+      )
+      expect(
+        await page.evaluate(async () => {
+          const names = await caches.keys()
+          return (await Promise.all(names.map(async (key) => (await caches.open(key)).keys())))
+            .flat()
+            .some((item) => item.url.includes('/api/'))
+        }),
+      ).toBeFalsy()
+    },
+    'browser',
+  )
 })
 
 test('students and faculty can log in immediately after registration with user ID and password', async ({
@@ -189,26 +190,42 @@ test('students and faculty can log in immediately after registration with user I
   })
 })
 
-test('appointed admin signs in and manages a university reminder', async ({ page }) => {
+test('super admin sets up and renames an admin who can sign in and manage a reminder', async ({
+  page,
+}) => {
   test.setTimeout(90000)
-  await withWorker(page, async ({ setIdentity, headers }) => {
+  await withWorker(page, async () => {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const password = 'fictional admin for test'
-    setIdentity(headers)
-    await page.reload()
+    await button('Super admin').click()
+    await page.screenshot({ path: '.tmp/super-login.png' })
+    await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveCount(0)
+    await page.getByLabel('Password', { exact: true }).fill(temporary)
+    await button('Log in as super admin').click()
+    await expect(page.getByLabel('New password', { exact: true })).toBeVisible({ timeout: 15000 })
+    await page.getByLabel('New password', { exact: true }).fill('temporary test owner change')
+    await page.getByLabel('Confirm new password').fill('temporary test owner change')
+    await button('Save password and log in').click()
+    await button('Create admin').click()
     await page.getByLabel('University name').fill('IIT Madras')
     await page.getByRole('option', { name: /U-0456/ }).click()
-    await button('Register university').click()
-    await button('Admin settings').click()
     await page.getByLabel('Admin user ID').fill('campus.admin')
-    await page.getByLabel('New admin password').fill(password)
+    await page.getByLabel('Admin password', { exact: true }).fill(password)
     await page.getByLabel('Confirm admin password').fill(password)
-    await button('Save admin login').click()
-    await expect(page.getByText(/Saved. Use the Admin/)).toBeVisible({ timeout: 15000 })
-    setIdentity({})
-    await page.reload()
+    await page.getByRole('dialog').getByRole('button', { name: 'Create admin' }).click()
+    await expect(page.getByText('campus.admin', { exact: true })).toBeVisible()
+    await page.screenshot({ path: '.tmp/super-dashboard.png' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: '.tmp/super-phone.png', fullPage: true })
+    await button('Edit admin').click()
+    await page.getByLabel('Admin user ID').fill('campus.updated')
+    await button('Save changes').click()
+    await expect(page.getByText('campus.updated', { exact: true })).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 940 })
+    await button('Sign out').click()
     await button('Admin').click()
-    await page.getByLabel('User ID').fill('campus.admin')
+    await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveCount(0)
+    await page.getByLabel('User ID').fill('campus.updated')
     await page.getByLabel('Password', { exact: true }).fill(password)
     await button('Log in as admin').click()
     await button('Reminders').click()

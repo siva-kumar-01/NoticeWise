@@ -585,3 +585,199 @@
     font-size: 14px;
   }
 }
+.authTabs {
+  display: grid;
+  grid-template-columns: 0.77fr 1fr 0.82fr 1.36fr;
+}
+.authTabs button {
+  padding: 3px;
+  font-size: 14px;
+}
+main.superPage {
+  width: min(1120px, 94%);
+  padding: 20px 0 55px;
+  margin: 0 auto;
+}
+.superPage > header,
+.superTools,
+.campusInfo,
+.superSearch,
+.campusList article,
+.superHero .row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.superPage > header,
+.superTools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.superPage .brand {
+  padding: 0;
+}
+.superHero {
+  margin: 24px 0 28px;
+  border-radius: 20px;
+  background:
+    linear-gradient(100deg, #ddf8ed 0%, #ddf8ed 39%, transparent 78%),
+    url(/campus.webp) right 70% / auto 160% no-repeat,
+    #ddf8ed;
+  padding: 32px;
+}
+.superHero h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  letter-spacing: -0.04em;
+  margin: 8px 0 3px;
+}
+.superHero p {
+  font-size: 15px;
+  margin-bottom: 20px;
+  max-width: 420px;
+}
+.superHero .row {
+  justify-content: flex-start;
+  color: var(--deep);
+  font-size: 14px;
+  font-weight: 650;
+  gap: 7px;
+}
+.superHero svg,
+.superSearch svg,
+.superDelete svg {
+  width: 18px;
+}
+.superTools .memberFilters {
+  display: flex;
+  flex-wrap: wrap;
+}
+.superSearch {
+  position: relative;
+}
+.superSearch svg {
+  position: absolute;
+  left: 10px;
+  color: #687989;
+}
+.superPage .superSearch input {
+  padding-left: 37px;
+  min-width: 255px;
+}
+.superPage .intro,
+.campusList {
+  margin-top: 15px;
+}
+.campusList article {
+  padding: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr) 244px;
+  overflow-wrap: anywhere;
+}
+.campusList article + article {
+  border-top: 1px solid var(--line);
+}
+.campusInfo > svg,
+.superEmpty > svg {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #e3f8ef;
+  color: var(--green);
+  flex-shrink: 0;
+}
+.campusInfo h3 {
+  font-size: 16px;
+}
+.campusInfo p {
+  font-size: 13px;
+  color: #546579;
+  margin-top: 4px;
+}
+.campusList .actions {
+  justify-content: flex-end;
+  gap: 14px;
+}
+.campusLogin {
+  display: grid;
+  justify-items: start;
+  font-size: 14px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.stateTag {
+  color: #855110;
+  background: #fff3d9;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 5px 9px;
+  font-weight: 600;
+}
+.stateTag.enabled {
+  color: var(--deep);
+  background: #e3f8ef;
+}
+.stateTag.paused {
+  color: #5d6b78;
+  background: #eef2f7;
+}
+.superDelete {
+  color: #ad3535;
+}
+.superEmpty {
+  text-align: center;
+  padding: 45px 16px;
+}
+.superEmpty h2 {
+  margin: 14px 0 7px;
+}
+@media (max-width: 860px) {
+  .campusList article {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .campusLogin {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .campusList .actions {
+    justify-content: flex-start;
+  }
+  .superHero {
+    background-image: linear-gradient(110deg, #ddf8ed 10%, #ddf8edeb 55%, #ddf8ed88), url(/campus.webp);
+    padding: 23px;
+  }
+  .superPage > header .actions {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .superTools > .row,
+  .superPage > header .actions {
+    width: 100%;
+  }
+  .superSearch {
+    flex: 1;
+  }
+  .superPage .superSearch input {
+    min-width: 0;
+  }
+  .superTools .memberFilters button {
+    font-size: 13px;
+    padding: 9px;
+  }
+}
+@media (max-width: 480px) {
+  .authTabs {
+    gap: 2px;
+  }
+  .authTabs button {
+    font-size: 12px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 365px) {
+  .authTabs {
+    grid-template-columns: 1fr 1fr;
+  }
+}

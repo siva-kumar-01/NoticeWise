@@ -6,17 +6,22 @@
 
 1. Open **Register**. Choose Student or Faculty. Enter your first and last names, select a university from the [Indian university directory](DIRECTORY.md) and provide your university email. Students also select a department and year.
 2. Choose a unique user ID of 4–32 characters and a separate NoticeWise password of 12–128 characters. Keep your university account password private.
-3. Select **Register as student** or **Register as faculty**. Sign in immediately with your ID and password. Former pending applicants can also log in directly if their registration is still available and eligible. Existing managed members continue using **Sign in with ChatGPT**.
+3. Select **Register as student** or **Register as faculty**. Sign in immediately with your ID and password. Former pending applicants can also log in directly if their registration is still available and eligible. Existing managed students and faculty continue using **Sign in with ChatGPT**.
 4. Use the account menu to sign out. The server checks the assigned campus and role on each visit.
 
 **Temporary limitation** — A matching address is a claim. Anyone can use an unregistered address on the right domain to select either role, read that audience’s notices or publish as faculty. There is no mailbox check or approval step. Avoid confidential records and announcements until verification is enabled. There is no public admin registration.
 
 ## Administrator setup
 
-1. Open **Admin → Sign in with ChatGPT** with the existing administrator identity. On an empty installation the site owner registers the first university. The owner’s address stays in the hosted secret store.
-2. Open **Admin settings**. If prompted, select the matching directory record, check the university email domain and choose **Connect university**. This one-time link keeps the existing university ID, memberships and notices.
-3. Enter an admin user ID, choose a separate password and confirm it. Select **Save admin login**. Sign out. For future visits choose **Admin** and use those credentials. Use the managed sign-in again to change them.
-4. To appoint an admin for another university, the site owner uses managed sign-in and opens **Admin settings → Appoint another university’s admin**. Select the university, check its domain and enter the appointed person’s separate managed email. Choose **Register university**. Existing campuses without an admin keep their members. Each appointee completes steps 1–3. The site owner cannot open another university’s roster or notices through this form.
+Both administrator logins use NoticeWise credentials. ChatGPT sign-in cannot grant either role.
+
+1. The platform owner opens [Super admin](https://noticewise.endlesshazelnut.chatgpt.site/#super-admin) and enters the one-time password provided privately for this deployment. Choose and confirm a permanent password of 12–128 characters. Save it in a password manager. The initial password stops working when setup finishes.
+2. Find the university in the list. Choose **Set up admin** for an existing record. If it predates the directory, choose the matching university and confirm its email domain. This links the existing campus to its AISHE code. To add an entirely new campus choose **Create admin**, select the university and confirm its domain.
+3. Set a unique admin user ID and password. Share them privately with the appointed administrator. Never include a password in a notice. The university administrator chooses **Admin** and logs in with those credentials. A campus admin can manage that university only.
+4. **Edit admin** allows user ID changes and password resets. Leave both password fields empty when changing only the ID. **Disable** temporarily blocks access. **Enable** restores access. The trash icon and confirmation permanently remove the admin login while preserving the university, members and published notices. Each change ends existing sessions. Passwords cannot be retrieved.
+5. Use **Change my password** on the super admin dashboard to update the owner password. This signs out all owner sessions. Store the new password safely because there is no automatic recovery.
+
+![Super admin dashboard with fictional accounts](screens/super-dashboard.png)
 
 ![Campus administration dashboard with sample data](screens/admin-dashboard.png)
 
@@ -31,9 +36,9 @@
 
 ## How access is enforced
 
-The Worker runs exclusively behind ChatGPT Sites dispatch. Existing accounts and administrators use the managed identity headers. New student and faculty accounts authenticate through NoticeWise with a unique password. The server stores a salted scrypt password digest and digests of opaque session tokens. It rate-limits requests by login ID and, where available, client IP. Same-origin JSON is required for writes.
+The Worker runs exclusively behind ChatGPT Sites dispatch. Only pre-enrolled student and faculty accounts can use managed identity headers. All new accounts and both administrator roles use password login. The owner email secret reserves that address and cannot confer admin privileges. The server stores a salted scrypt password digest and digests of opaque session tokens. It rate-limits requests by login ID and, where available, client IP. Same-origin JSON is required for writes.
 
-Sessions expire after 12 hours. The browser uses a Secure, HttpOnly, SameSite=Strict cookie. When the cookie probe fails, the active tab holds its token in memory and a reload requires login. Passwords and tokens are excluded from web storage and service-worker caches. The application has no automatic password recovery. Use a separate browser profile on shared devices.
+University password sessions expire after 12 hours and super admin sessions after one hour. The browser uses a Secure, HttpOnly, SameSite=Strict cookie. When the cookie probe fails, the active tab holds its token in memory and a reload requires login. Passwords and tokens are excluded from web storage and service-worker caches. The application has no automatic password recovery. Use a separate browser profile on shared devices.
 
 The local Node server is a loopback-only unauthenticated demonstration. The Worker resolves an active membership on each request. A stale page cannot send actions for a different membership. After registration the browser cannot switch roles or universities. Anonymous requests to protected endpoints receive HTTP 401. Unassigned accounts can read their own session status. Unauthorized roles and stale memberships receive HTTP 403.
 
@@ -42,12 +47,12 @@ The local Node server is a loopback-only unauthenticated demonstration. The Work
 | Student | Read matching notices via `/api/student/notices`, manage personal deadlines on this device |
 | Faculty | Publish to students, revise their own posts and read admin messages sent to faculty via `/api/faculty/notices` |
 | University admin | Manage campus members via `/api/faculty/members`, manage all campus notices and shared reminders and use `/api/admin/settings` |
-| Site owner | Admin of the first university plus appointments via `/api/universities` using managed sign-in |
+| Super admin | Manage university logins via `/api/super/admins` and change the owner password via `/api/super/password`. This session cannot read campus rosters or notices directly. |
 
 ## Data boundaries
 
 - One D1 database holds universities, memberships and notice versions. Each new membership and notice version has a university ID. Queries use the server-resolved university. An email and a bound Site user ID can each belong to just one membership. The database enforces a single role. This design provides logical separation inside a shared database. Hosting operators with direct database access are outside the app's role checks.
-- A first registration can create a campus based on its directory code and domain. The site owner can appoint its administrator later. Pre-migration notices without a university ID remain visible only to their original owner in the faculty view. A subsequent revision can publish to that faculty member's university. Students cannot read the unassigned historical version.
+- A first registration can create a campus based on its directory code and domain. The super admin can appoint a university administrator later. Versions without a university ID are excluded from campus feeds.
 - Both the latest notice and each returned revision must match the recipient’s assigned audience. Retargeting a notice away from a cohort removes the entire notice from its feed. Only admins can revise another publisher’s notice. The server assigns the publisher, validates same-origin JSON, and rejects conflicting versions.
 - Responses use private, no-store headers. The service worker caches built assets only. Hosted launches require an online check. The app rechecks access when the tab regains focus and removes the feed on session expiry. Account-scoped preferences, personal deadlines and completion marks remain on the device until cleared. Use separate browser profiles on shared computers.
 
@@ -57,7 +62,7 @@ Use Node.js 22.13 or newer. Run `npm ci`, `npm test`, `npm run build`, `npm run 
 
 ## Deploy a separate instance
 
-1. Register a Site and configure the managed owner email secret. Use a separate Sites checkout.
+1. Register a Site and configure the reserved owner email secret. Use a separate Sites checkout. Generate a random single-use bootstrap password with at least 24 random bytes encoded as base64url. Save its SHA-256 digest (lowercase hexadecimal over the password text) as the hosted secret `NOTICEWISE_SUPER_ADMIN_BOOTSTRAP`. Provide the password privately to the owner. Never commit either value. Once the singleton account exists, changing this secret cannot replace its password.
 2. Keep the generated `.openai/hosting.json` with its own project ID, `"d1": "DB"` and `"r2": null` in that checkout. Omit the static directory. Keep deployment metadata and personal details out of the public repository.
 3. Set the Sites build script to `npm run build:site`. The builder produces `dist/server/index.js` and copies the deployment manifest and migrations. Preserve existing migrations and append schema changes in `drizzle/`.
-4. Publish through the Sites workflow. Check that all migrations applied and that campus profiles, accounts and sessions are available, then enable public access if desired. Verify that an anonymous request gets the login page and HTTP 401 for session, roster and feed requests. Pushing the public GitHub branch does not deploy the Site.
+4. Publish through the Sites workflow. Check that all migrations applied and that campus profiles, accounts and sessions are available, then enable public access if desired. Verify that an anonymous request gets the login page and HTTP 401 for session, super admin, roster and feed requests. Pushing the public GitHub branch does not deploy the Site.

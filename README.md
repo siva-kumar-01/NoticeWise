@@ -10,7 +10,7 @@ Select **Register**, choose Student or Faculty, and enter your first and last na
 
 After registration, sign in immediately with your user ID and password. NoticeWise opens the dashboard for your account. **Email ownership, affiliation and role are currently unverified.** Anyone who enters an available address matching the university domain can register as a student or faculty member. Use this version for non-sensitive information only.
 
-Faculty can post to all students or select a department and year. University admins can also send notices and reminders to faculty or both groups, edit or remove campus posts and manage student and faculty records. Appointed admins use **Admin** for their separate login. See [administrator setup and access controls](docs/HOSTING.md).
+Faculty can post to all students or select a department and year. University admins can also send notices and reminders to faculty or both groups, edit or remove campus posts and manage student and faculty records. The platform owner uses **Super admin** to create one admin login per university, reset passwords and disable or delete access. Appointed admins use **Admin** with the user ID and password the owner supplies. Both administrator logins work independently of ChatGPT. See [administrator setup and access controls](docs/HOSTING.md).
 
 [Registration screen](docs/screens/student-register.png) · [Mobile registration](docs/screens/student-register-phone.png)
 
