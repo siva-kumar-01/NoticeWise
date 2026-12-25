@@ -63,8 +63,10 @@ test('faculty and student sessions stay separate on the same device', async ({ p
     await page.getByLabel('University name').fill('IIT Madras')
     await page.getByRole('option', { name: /U-0456/ }).click()
     await page.getByRole('button', { name: 'Register university' }).click()
-    await expect(page.getByText('Faculty', { exact: true })).toBeVisible()
+    await expect(page.getByText('Admin', { exact: true })).toBeVisible()
+    await page.screenshot({ path: '.tmp/admin-dashboard.png' })
     await page.getByRole('button', { name: 'Members', exact: true }).click()
+    await page.getByRole('button', { name: 'Add managed account' }).click()
     await page.getByLabel('Member email').fill('student@iitm.ac.in')
     await page.getByRole('combobox', { name: 'Year', exact: true }).selectOption('3')
     await page.getByRole('button', { name: 'Add member' }).click()
@@ -133,9 +135,11 @@ test('faculty and student sessions stay separate on the same device', async ({ p
   })
 })
 
-test('register, approve, activate and log in again with just user ID and password', async ({ page }) => {
+test('students and faculty can log in immediately after registration with user ID and password', async ({
+  page,
+}) => {
   test.setTimeout(120000)
-  await withWorker(page, async ({ setIdentity, headers }) => {
+  await withWorker(page, async () => {
     for (const role of ['student', 'faculty']) {
       const id = role + '.test'
       const password = 'noticewise fixture only'
@@ -160,31 +164,14 @@ test('register, approve, activate and log in again with just user ID and passwor
         await page.setViewportSize({ width: 1440, height: 940 })
       }
       await getButton('Register as ' + role).click()
-      await expect(page.getByRole('heading', { name: 'Activate your account' })).toBeVisible({
-        timeout: 15000,
-      })
-      setIdentity(headers)
-      await page.reload()
-      if (role === 'student') {
-        await page.getByLabel('University name').fill('U-0456')
-        await page.getByRole('option', { name: /U-0456/ }).click()
-        await getButton('Register university').click()
-      }
-      await getButton('Members').click()
-      await getButton('Review request').click()
-      await getButton('Issue code').click()
-      const code = await page.locator('.activation .code').innerText()
-      expect(code.length).toEqual(16)
-      setIdentity({})
-      await page.reload()
+      await expect(page.getByText(/Registration complete/)).toBeVisible({ timeout: 15000 })
+      await expect(page.getByLabel('Activation code')).toHaveCount(0)
       const login = async () => {
         await page.getByLabel('User ID').fill(id)
         await page.getByLabel('Password', { exact: true }).fill(password)
         await page.locator('form').getByRole('button', { name: 'Log in' }).click()
       }
       await login()
-      await page.getByLabel('Activation code').fill(code)
-      await getButton('Activate and log in').click()
       const dash = role === 'faculty' ? 'Create notice' : 'Deadlines'
       await expect(getButton(dash)).toBeVisible({ timeout: 15000 })
       await expect(getButton('Members')).toHaveCount(0)
@@ -199,5 +186,42 @@ test('register, approve, activate and log in again with just user ID and passwor
       await expect(getButton(role === 'faculty' ? 'Deadlines' : 'Create notice')).toHaveCount(0)
       await exit()
     }
+  })
+})
+
+test('appointed admin signs in and manages a university reminder', async ({ page }) => {
+  test.setTimeout(90000)
+  await withWorker(page, async ({ setIdentity, headers }) => {
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const password = 'fictional admin for test'
+    setIdentity(headers)
+    await page.reload()
+    await page.getByLabel('University name').fill('IIT Madras')
+    await page.getByRole('option', { name: /U-0456/ }).click()
+    await button('Register university').click()
+    await button('Admin settings').click()
+    await page.getByLabel('Admin user ID').fill('campus.admin')
+    await page.getByLabel('New admin password').fill(password)
+    await page.getByLabel('Confirm admin password').fill(password)
+    await button('Save admin login').click()
+    await expect(page.getByText(/Saved. Use the Admin/)).toBeVisible({ timeout: 15000 })
+    setIdentity({})
+    await page.reload()
+    await button('Admin').click()
+    await page.getByLabel('User ID').fill('campus.admin')
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await button('Log in as admin').click()
+    await button('Reminders').click()
+    await button('Create reminder').click()
+    await page.getByLabel('Notice title').fill('Return library books')
+    await page.getByLabel('Deadline', { exact: true }).fill('2030-10-12T14:30')
+    await expect(page.getByLabel('Send to')).toHaveValue('both')
+    await page.getByLabel('Send to').selectOption('faculty')
+    await button('Review reminder').click()
+    await button('Publish reminder').click()
+    await page.locator('.notice h3 button').click()
+    await button('Delete reminder').click()
+    await button('Confirm deletion').click()
+    await expect(page.locator('.notice')).toHaveCount(0)
   })
 })

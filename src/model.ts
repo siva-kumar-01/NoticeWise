@@ -1,6 +1,9 @@
 import { BookOpen, GraduationCap, CalendarDays, BriefcaseBusiness, Megaphone } from 'lucide-react'
 import { calendar } from './domain.mjs'
 export interface Draft {
+  recipients?: 'students' | 'faculty' | 'both' | 'cohort'
+  reminderLead?: number
+  kind?: 'notice' | 'reminder'
   title: string
   summary: string
   body: string
@@ -19,6 +22,8 @@ export interface Version extends Draft {
   personal?: boolean
 }
 export interface Notice extends Version {
+  canEdit?: boolean
+  incoming?: boolean
   history: Version[]
 }
 export interface State {

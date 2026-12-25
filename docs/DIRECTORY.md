@@ -6,9 +6,9 @@ The extract contains only AISHE code, university name, state and a suggested web
 
 ## How email matching works
 
-The import removes URL paths, leading www prefixes, invalid hosts, shared website domains and common generic hosts. There are 1,335 unique suggestions. Website domains can differ from institutional email domains. A campus administrator must verify the email domain during setup. The configured value takes precedence over the suggestion. Missing suggestions require the administrator to enter the official email domain.
+The import removes URL paths, leading www prefixes, invalid hosts, shared website domains and common generic hosts. There are 1,335 unique suggestions. Website domains can differ from institutional email domains. Registration uses the configured campus domain when present and otherwise uses the directory suggestion. The 65 records without suggestions require the site owner to configure the official email domain before registration.
 
-Accounts use one selected AISHE code and a university email address. The server checks the exact domain or a dot-separated subdomain. The shared domain never establishes faculty status. Applications without an assigned campus administrator remain pending. A verified administrator must review each requested affiliation and send a one-time activation code to the registered university address.
+Accounts use one selected AISHE code and a university email address. The server checks the exact domain or a dot-separated subdomain. The first registration can establish a campus from the directory without an administrator. The selected role takes effect immediately. The domain groups members but does not prove affiliation, ownership of an address or faculty status. Only the site owner can appoint a university administrator.
 
 ## Updating the snapshot
 

@@ -39,3 +39,46 @@ export function profileInsert(db, universityId, data) {
     .prepare('INSERT INTO campus_profiles (code,university_id,domain) VALUES (?,?,?)')
     .bind(campus.code, universityId, domain)
 }
+
+// Recognize a pre-directory campus such as "IIT Madras" without moving any data.
+export function shortName(s) {
+  return s
+    .replace(/^Indian Institute of Technology,? /i, 'IIT ')
+    .replace(/^National Institute of Technology,? /i, 'NIT ')
+    .replace(/^Indian Institute of Management,? /i, 'IIM ')
+}
+export async function campusFor(db, code, email) {
+  const record = university(code)
+  let campus = await db.prepare('SELECT * FROM campus_profiles WHERE code=?').bind(code).first()
+  const domain = campus?.domain || record.domain
+  if (!domain) invalid('This university needs an email domain. Ask your administrator to set it up.')
+  const host = institutional(email.split('@')[1])
+  if (!matchesDomain(email, domain))
+    invalid('Use your university email ending in @' + domain + ' or a university subdomain.')
+  const other = await db
+    .prepare("SELECT code FROM campus_profiles WHERE code<>? AND (?=domain OR ? LIKE ('%.'||domain))")
+    .bind(code, host, host)
+    .first()
+  if (other) invalid('This domain belongs to another university.')
+  if (!campus) {
+    const prior = await db
+      .prepare('SELECT id FROM universities WHERE name=? OR name=?')
+      .bind(record.name, shortName(record.name))
+      .first()
+    const id = prior?.id || crypto.randomUUID()
+    try {
+      await db.batch([
+        ...(prior
+          ? []
+          : [db.prepare('INSERT INTO universities(id,name) VALUES(?,?)').bind(id, record.name)]),
+        profileInsert(db, id, { code, domain }),
+      ])
+    } catch (e) {
+      if (!/unique constraint/i.test(String(e))) throw e
+    }
+    campus = await db.prepare('SELECT * FROM campus_profiles WHERE code=?').bind(code).first()
+    if (!campus || !matchesDomain(email, campus.domain))
+      invalid('Contact your university administrator about this domain.', 409)
+  }
+  return campus
+}

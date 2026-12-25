@@ -3,13 +3,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { invalid } from '../server/validation.mjs'
 import { departments, years } from '../src/domain.mjs'
 import { emailField } from './membership.mjs'
-import {
-  university,
-  profileInsert,
-  publicDirectory,
-  matchesDomain,
-  institutional,
-} from './directory.mjs'
+import { campusFor, profileInsert } from './directory.mjs'
 
 const day = 86400000
 function equalBytes(left, right) {
@@ -40,10 +34,6 @@ const name = (value) => {
     invalid('Enter your first and last names (up to 35 characters each).')
   return value.trim()
 }
-function requireDomain(email, domain) {
-  if (!matchesDomain(email, domain))
-    invalid('Use your university email ending in @' + domain + ' or a university subdomain.')
-}
 const cookieName = '__Host-noticewise'
 export const checkCookie = '__Host-nwcheck=1; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800'
 const cookie = (value) =>
@@ -67,7 +57,7 @@ export async function accountSession(request, db) {
   if (!/^[a-f0-9]{64}$/.test(token)) invalid('Sign in again.', 401)
   const row = await db
     .prepare(
-      'SELECT a.first_name,a.last_name,a.login,m.*,u.name AS university FROM login_sessions s JOIN accounts a ON a.id=s.account_id JOIN memberships m ON m.id=a.membership JOIN universities u ON u.id=m.university_id JOIN campus_profiles c ON c.university_id=u.id AND c.code=a.code WHERE s.digest=? AND s.expires>? AND m.active=1 AND m.role=a.role AND m.email=a.email AND m.admin=0',
+      'SELECT m.*,a.first_name AS given,a.last_name AS surname,a.login,u.name AS university FROM login_sessions s JOIN accounts a ON a.id=s.account_id JOIN memberships m ON m.id=a.membership JOIN universities u ON u.id=m.university_id JOIN campus_profiles c ON c.university_id=u.id AND c.code=a.code WHERE s.digest=? AND s.expires>? AND m.active=1 AND m.role=a.role AND m.email=a.email',
     )
     .bind(await hash(token), Date.now())
     .first()
@@ -76,14 +66,14 @@ export async function accountSession(request, db) {
     id: row.user_id,
     login: row.login,
     email: row.email,
-    name: row.first_name + ' ' + row.last_name,
+    name: (row.given + ' ' + row.surname).trim(),
     role: row.role,
     university: row.university,
     universityId: row.university_id,
     membership: row.id,
     department: row.department,
     year: row.year,
-    admin: false,
+    admin: !!row.admin,
     operator: false,
   }
 }
@@ -103,110 +93,98 @@ async function maintain(db) {
   await db.batch([
     db.prepare('DELETE FROM login_sessions WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM auth_limits WHERE expires<=?').bind(now),
-    db.prepare('DELETE FROM accounts WHERE membership IS NULL AND created<?').bind(now - 14 * day),
   ])
+}
+function checkCredentials(login, password) {
+  if (!/^[a-z0-9][a-z0-9._-]{3,31}$/.test(login))
+    invalid(
+      'User ID must be 4–32 letters, digits, dots, underscores or hyphens. Start with a letter or digit.',
+    )
+  if (typeof password !== 'string' || password.length < 12 || password.length > 128)
+    invalid('Use a password of 12–128 characters.')
+}
+function duplicate(e) {
+  if (/unique constraint/i.test(String(e)))
+    invalid('That user ID or email is already registered. Sign in or use another account.', 409)
+  throw e
+}
+async function enroll(db, env, a, create) {
+  if (
+    a.email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase() ||
+    (await db.prepare('SELECT id FROM memberships WHERE email=?').bind(a.email).first())
+  )
+    invalid('This email is assigned to an existing account.', 409)
+  const campus = await campusFor(db, a.code, a.email)
+  const membership = crypto.randomUUID()
+  try {
+    await db.batch([
+      db
+        .prepare(
+          'INSERT INTO memberships(id,university_id,email,user_id,role,department,year) VALUES(?,?,?,?,?,?,?)',
+        )
+        .bind(
+          membership,
+          campus.university_id,
+          a.email,
+          'account:' + a.id,
+          a.role,
+          a.department,
+          a.year,
+        ),
+      create
+        ? create(membership)
+        : db
+            .prepare(
+              'UPDATE accounts SET membership=?,activation_hash=NULL,activation_expires=NULL WHERE id=? AND membership IS NULL',
+            )
+            .bind(membership, a.id),
+    ])
+  } catch (e) {
+    duplicate(e)
+  }
 }
 async function signup(db, env, input, login) {
   const first = name(input.firstName),
     last = name(input.lastName)
   const email = emailField(input.email)
-  const campus = university(input.code)
   const student = input.role === 'student'
   if (!student && input.role !== 'faculty') invalid('Choose Student or Faculty.')
   if (student && (!years.includes(input.year) || !departments.includes(input.department)))
     invalid('Choose a department and year.')
-  const host = institutional(email.split('@')[1])
-  const profile = await db
-    .prepare('SELECT * FROM campus_profiles WHERE code=?')
-    .bind(campus.code)
-    .first()
-  const domain = profile?.domain || campus.domain
-  if (domain) requireDomain(email, domain)
-  else if (publicDirectory.some((r) => r.domain && matchesDomain(email, r.domain)))
-    invalid('Choose the university matching your email address.')
-  const assigned = await db
-    .prepare("SELECT code FROM campus_profiles WHERE ?=domain OR ? LIKE ('%.'||domain)")
-    .bind(host, host)
-    .first()
-  if (assigned && assigned.code !== campus.code)
-    invalid('This email domain is assigned to a different university.')
-  const prior = await db.prepare('SELECT * FROM memberships WHERE email=?').bind(email).first()
-  if (
-    email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase() ||
-    (prior &&
-      (!prior.active ||
-        prior.admin ||
-        prior.role !== input.role ||
-        prior.university_id !== profile?.university_id ||
-        (student && (prior.year !== input.year || prior.department !== input.department))))
+  const salt = random(16),
+    id = crypto.randomUUID()
+  const department = student ? input.department : null,
+    year = student ? input.year : null
+  await enroll(
+    db,
+    env,
+    { id, email, role: input.role, department, year, code: input.code },
+    (membership) => {
+      const digest = bytesToHex(passwordDigest(input.password, salt))
+      return db
+        .prepare(
+          'INSERT INTO accounts(id,login,email,first_name,last_name,code,role,department,year,salt,password_hash,created,membership) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        )
+        .bind(
+          id,
+          login,
+          email,
+          first,
+          last,
+          input.code,
+          input.role,
+          department,
+          year,
+          salt,
+          digest,
+          Date.now(),
+          membership,
+        )
+    },
   )
-    invalid(
-      'This address cannot be registered with these details. Contact your university administrator.',
-      409,
-    )
-  const salt = random(16)
-  const digest = bytesToHex(passwordDigest(input.password, salt))
-  const result = await db
-    .prepare(
-      'INSERT INTO accounts (id,login,email,first_name,last_name,code,role,department,year,salt,password_hash,created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
-    )
-    .bind(
-      crypto.randomUUID(),
-      login,
-      email,
-      first,
-      last,
-      campus.code,
-      input.role,
-      student ? input.department : null,
-      student ? input.year : null,
-      salt,
-      digest,
-      Date.now(),
-    )
-    .run()
-  if (!result.meta.changes)
-    invalid('That user ID or email is already registered. Sign in or choose another user ID.', 409)
-  return { pending: true, needsAdmin: !profile }
+  return { registered: true }
 }
 
-async function activate(db, a, secret) {
-  const now = Date.now()
-  if (
-    !a.activation_hash ||
-    a.activation_expires <= now ||
-    typeof secret !== 'string' ||
-    !equalBytes(hexToBytes(await hash(secret.trim().toUpperCase())), hexToBytes(a.activation_hash))
-  )
-    invalid('Invalid or expired activation code. Contact your university administrator.', 400)
-  // Bind only a matching, active non-admin membership. A consumed code cannot bind a second identity.
-  const member = crypto.randomUUID()
-  const check = 'id=? AND activation_hash=? AND activation_expires>? AND membership IS NULL'
-  const keys = [a.id, a.activation_hash, now]
-  const results = await db.batch([
-    db
-      .prepare(
-        'INSERT INTO memberships(id,university_id,email,user_id,role,admin,department,year) SELECT ?,c.university_id,a.email,?,a.role,0,a.department,a.year FROM accounts a JOIN campus_profiles c ON c.code=a.code WHERE a.' +
-          check +
-          ' ON CONFLICT(email) DO NOTHING',
-      )
-      .bind(member, 'account:' + a.id, ...keys),
-    db
-      .prepare(
-        'UPDATE memberships SET user_id=? WHERE email=? AND user_id IS NULL AND active=1 AND admin=0 AND role=? AND department IS ? AND year IS ? AND university_id=(SELECT university_id FROM campus_profiles WHERE code=?) AND EXISTS(SELECT 1 FROM accounts WHERE ' +
-          check +
-          ')',
-      )
-      .bind('account:' + a.id, a.email, a.role, a.department, a.year, a.code, ...keys),
-    db
-      .prepare(
-        'UPDATE accounts SET membership=(SELECT m.id FROM memberships m JOIN campus_profiles c ON m.university_id=c.university_id WHERE m.email=accounts.email AND c.code=accounts.code AND m.active=1 AND m.admin=0 AND m.role=accounts.role AND m.department IS accounts.department AND m.year IS accounts.year),activation_hash=NULL,activation_expires=NULL WHERE ' +
-          check,
-      )
-      .bind(...keys),
-  ])
-  if (!results[2].meta.changes) invalid('Request a new activation code.', 409)
-}
 export async function authenticate(request, env, action, input) {
   const db = env.DB
   if (action === 'logout') {
@@ -220,12 +198,7 @@ export async function authenticate(request, env, action, input) {
   }
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('Enter your account details.')
   const login = loginId(input.login)
-  if (!/^[a-z0-9][a-z0-9._-]{3,31}$/.test(login))
-    invalid(
-      'User ID must be 4–32 letters, digits, dots, underscores or hyphens. Start with a letter or digit.',
-    )
-  if (typeof input.password !== 'string' || input.password.length > 128 || input.password.length < 12)
-    invalid('Use a password of 12–128 characters.')
+  checkCredentials(login, input.password)
   const ip = request.headers.get('cf-connecting-ip')
   if (ip) await throttle(db, action + '-ip:' + ip, action === 'register' ? 30 : 100)
   await throttle(db, action + '-id:' + login, action === 'register' ? 5 : 10)
@@ -235,19 +208,13 @@ export async function authenticate(request, env, action, input) {
   const attempt = passwordDigest(input.password, a?.salt || '00'.repeat(16))
   if (!a || !equalBytes(attempt, hexToBytes(a.password_hash)))
     invalid('Incorrect user ID or password.', 401)
-  if (!a.membership) {
-    if (!input.activation)
-      return {
-        data: { pending: true, issued: !!a.activation_hash && a.activation_expires > Date.now() },
-      }
-    await activate(db, a, input.activation)
-  }
+  if (!a.membership && action === 'login') await enroll(db, env, a)
   const token = random(32)
   const insert = await db
     .prepare(
-      'INSERT INTO login_sessions(digest,account_id,expires) SELECT ?,a.id,? FROM accounts a JOIN memberships m ON m.id=a.membership JOIN campus_profiles c ON c.university_id=m.university_id WHERE a.id=? AND m.active=1 AND m.admin=0 AND a.code=c.code AND m.role=a.role AND m.email=a.email',
+      'INSERT INTO login_sessions(digest,account_id,expires) SELECT ?,a.id,? FROM accounts a JOIN memberships m ON m.id=a.membership JOIN campus_profiles c ON c.university_id=m.university_id WHERE a.id=? AND m.active=1 AND m.admin=? AND a.code=c.code AND m.role=a.role AND m.email=a.email',
     )
-    .bind(await hash(token), Date.now() + lifetime, a.id)
+    .bind(await hash(token), Date.now() + lifetime, a.id, action === 'admin-login' ? 1 : 0)
     .run()
   if (!insert.meta.changes) invalid('Account unavailable. Contact your university administrator.', 403)
   await db
@@ -259,71 +226,66 @@ export async function authenticate(request, env, action, input) {
   return { data: { ok: true }, cookie: cookie(token) }
 }
 
-export async function requests(db, user, input) {
+export async function administration(db, user, input) {
   if (!user.admin || user.role !== 'faculty') invalid('Access denied.', 403)
-  let campus = await db
-    .prepare('SELECT * FROM campus_profiles WHERE university_id=?')
-    .bind(user.universityId)
-    .first()
+  const campusQuery = () =>
+    db.prepare('SELECT * FROM campus_profiles WHERE university_id=?').bind(user.universityId).first()
+  let campus = await campusQuery()
   if (input?.action === 'link') {
     if (!user.operator || campus) invalid('This campus cannot be changed here.', 409)
     try {
       await profileInsert(db, user.universityId, input).run()
     } catch (e) {
-      if (/unique constraint/i.test(String(e))) invalid('University or domain already linked.', 409)
-      throw e
+      duplicate(e)
     }
-    campus = await db
-      .prepare('SELECT * FROM campus_profiles WHERE university_id=?')
-      .bind(user.universityId)
-      .first()
-  }
-  let approval
-  if (input?.action === 'issue' || input?.action === 'reject') {
-    const a = await db
-      .prepare(
-        'SELECT id,email,first_name,role FROM accounts WHERE id=? AND code=? AND membership IS NULL AND created>?',
-      )
-      .bind(String(input.id), campus?.code || '', Date.now() - 14 * day)
-      .first()
-    if (!a) invalid('Registration not found.', 404)
-    if (input.action === 'reject') {
-      await db
-        .prepare('DELETE FROM accounts WHERE id=? AND code=? AND membership IS NULL')
-        .bind(a.id, campus.code)
-        .run()
-    } else {
-      requireDomain(a.email, campus.domain)
-      const code = random(8).toUpperCase()
-      const r = await db
-        .prepare(
-          'UPDATE accounts SET activation_hash=?,activation_expires=? WHERE id=? AND code=? AND membership IS NULL',
-        )
-        .bind(await hash(code), Date.now() + day, a.id, campus.code)
-        .run()
-      if (!r.meta.changes) invalid('Registration unavailable.', 409)
-      approval = { email: a.email, code, role: a.role }
-    }
-  }
-  const pending = campus
-    ? (
-        await db
+    campus = await campusQuery()
+  } else if (input?.action === 'credentials') {
+    if (user.login || !campus)
+      invalid('Use the managed administrator sign-in and connect your university first.', 409)
+    const login = loginId(input.login)
+    checkCredentials(login, input.password)
+    const salt = random(16),
+      digest = bytesToHex(passwordDigest(input.password, salt))
+    try {
+      await db.batch([
+        db
           .prepare(
-            'SELECT id,login,first_name,last_name,email,role,department,year,activation_expires FROM accounts WHERE code=? AND membership IS NULL AND created>? ORDER BY created',
+            'DELETE FROM login_sessions WHERE account_id IN (SELECT id FROM accounts WHERE membership=?)',
           )
-          .bind(campus.code, Date.now() - 14 * day)
-          .all()
-      ).results
-    : []
+          .bind(user.membership),
+        db
+          .prepare(
+            "INSERT INTO accounts(id,login,email,first_name,last_name,code,role,salt,password_hash,created,membership) VALUES (?,?,?,?,?,?,'faculty',?,?,?,?) ON CONFLICT(membership) DO UPDATE SET login=excluded.login,salt=excluded.salt,password_hash=excluded.password_hash",
+          )
+          .bind(
+            crypto.randomUUID(),
+            login,
+            user.email,
+            user.name,
+            '',
+            campus.code,
+            salt,
+            digest,
+            Date.now(),
+            user.membership,
+          ),
+      ])
+    } catch (e) {
+      duplicate(e)
+    }
+  } else if (input !== undefined) invalid('Unknown administration action.')
+  const credentials = await db
+    .prepare('SELECT login FROM accounts WHERE membership=?')
+    .bind(user.membership)
+    .first()
   const waiting = user.operator
     ? (
         await db
           .prepare(
-            'SELECT DISTINCT a.code FROM accounts a LEFT JOIN campus_profiles c ON a.code=c.code WHERE c.code IS NULL AND a.membership IS NULL AND a.created>?',
+            'SELECT c.code,u.name FROM campus_profiles c JOIN universities u ON u.id=c.university_id WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.university_id=u.id AND m.admin=1) ORDER BY u.name',
           )
-          .bind(Date.now() - 14 * day)
           .all()
-      ).results.map((a) => university(a.code).name)
+      ).results
     : []
-  return { campus, pending, approval, waiting }
+  return { campus, login: credentials?.login, waiting }
 }

@@ -380,17 +380,6 @@
 .review .actions {
   flex-wrap: wrap;
 }
-.activation {
-  padding: 12px;
-  background: white;
-  border-radius: 9px;
-}
-.activation .code {
-  display: block;
-  letter-spacing: 0.06em;
-  font-size: 17px;
-  margin-bottom: 6px;
-}
 .welcomeContent:has(.chooseRole) .welcomeStory {
   background-image: linear-gradient(#e2f9ef 22%, #d3f9e3 50%, transparent 74%), url(/campus.webp);
   background-size:
@@ -463,5 +452,136 @@
     margin-top: 5px;
     font-size: 13px;
     color: var(--deep);
+  }
+}
+.adminShortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0 4px;
+}
+.adminShortcuts button {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17px;
+  font-weight: 670;
+  font-size: 15px;
+}
+.adminShortcuts button:hover {
+  border-color: #65bba0;
+  background: #f3fffb;
+}
+.adminShortcuts svg {
+  flex-shrink: 0;
+  color: var(--green);
+  background: #e8f7f1;
+  padding: 10px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.adminShortcuts small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+  margin-top: 2px;
+}
+.adminArea {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.adminArea .row,
+.adminArea .actions {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.memberRole {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--deep);
+  background: #ebf8f1;
+  border-radius: 7px;
+  padding: 4px 9px;
+}
+.memberFilters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.memberFilters button {
+  font-weight: 600;
+  padding: 8px 13px;
+  background: #f2f5f6;
+  color: #475864;
+  border-radius: 9px;
+}
+.memberFilters button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
+.roster .actions {
+  margin-top: 10px;
+}
+.roster .btn {
+  padding: 7px 14px;
+}
+.roster .fine {
+  margin-top: 5px;
+}
+.btn.danger {
+  background: #b02b3e;
+  color: white;
+}
+.link.remove {
+  color: #b02b3e;
+}
+.audienceBox {
+  padding: 15px;
+  border-radius: 12px;
+  background: #f0f9f5;
+  border: 1px solid #dcefe6;
+  gap: 10px;
+}
+@media (max-width: 850px) {
+  .adminShortcuts {
+    gap: 7px;
+  }
+  .adminShortcuts button {
+    flex-direction: column;
+    text-align: center;
+    gap: 7px;
+    font-size: 14px;
+    padding: 12px 4px;
+  }
+  .adminShortcuts small {
+    display: none;
+  }
+  .adminShortcuts svg {
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+  }
+}
+@media (max-width: 480px) {
+  .memberFilters button {
+    padding: 7px 9px;
+    font-size: 13px;
+  }
+  .adminArea .fieldGrid {
+    grid-template-columns: 1fr;
+  }
+  .adminShortcuts button {
+    font-size: 13px;
+  }
+  .authTabs button {
+    font-size: 14px;
+  }
+  .audienceBox select {
+    font-size: 14px;
   }
 }

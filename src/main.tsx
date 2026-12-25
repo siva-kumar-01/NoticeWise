@@ -45,7 +45,7 @@ import {
   selectAccount,
 } from './model'
 import { Modal, Empty, DeadlineItem, NoticeCard, AskForm, Assistant, Detail } from './ui'
-import { Welcome, Members, scope, type Session } from './access'
+import { Welcome, Members, AdminSettings, api, scope, type Session } from './access'
 import { authHeaders, logout } from './auth'
 import { Editor, Settings } from './editor'
 import './style.css'
@@ -53,6 +53,8 @@ import './responsive.css'
 
 const navIcons: Record<string, typeof Gear> = {
   Dashboard: LayoutDashboard,
+  Inbox: Bell,
+  Reminders: CalendarClock,
   'All notices': Megaphone,
   Published: Megaphone,
   Deadlines: CalendarDays,
@@ -153,11 +155,14 @@ function App({ account }: { account?: Session }) {
   // The unauthenticated loopback demo is the only build with a role selector.
   const [demoFaculty, setDemoFaculty] = useState(() => !hosted && load<boolean>('faculty', false))
   const faculty = hosted ? account?.role === 'faculty' : demoFaculty
+  const admin = !!account?.admin
+  const staff = hosted && faculty && !admin
+  const bell = !faculty || staff
   const [notices, setNotices] = useState<Notice[]>(() => load('notices', []))
   const [personal, setPersonal] = useState<Notice[]>(() =>
     hosted && faculty ? [] : load('personal', []),
   )
-  const [states, setStates] = useState<States>(() => (hosted && faculty ? {} : load('states', {})))
+  const [states, setStates] = useState<States>(() => (admin ? {} : load('states', {})))
   const [profile, setProfile] = useState<Profile>(() => ({
     ...load('profile', initialProfile),
     ...(account
@@ -234,9 +239,9 @@ function App({ account }: { account?: Session }) {
     }
   }, [refresh])
   useEffect(() => {
-    if (hosted && faculty) return
+    if (admin) return
     if (!save('states', states)) toast('Browser storage is full. Changes may not be saved.')
-  }, [states, toast, faculty])
+  }, [states, toast, admin])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -269,18 +274,22 @@ function App({ account }: { account?: Session }) {
     : [...personal, ...notices.filter((n) => matches(n, profile))].sort((a, b) =>
         b.created.localeCompare(a.created),
       )
-  const unread = list.filter((n) => isUnread(n, states))
+  const inbox = staff ? list.filter((n) => n.incoming) : list
+  const unread = inbox.filter((n) => isUnread(n, states))
   const future: Notice[] = upcoming(list, states, now)
   const thisWeek = future.filter((n) => dueAt(n) < now + 7 * 86400000)
   const alerts = future.filter(
     (n) =>
-      (states[n.id]?.lead ?? profile.lead) >= 0 &&
-      dueAt(n) - now <= (states[n.id]?.lead ?? profile.lead) * 60000,
+      (!faculty || n.incoming) &&
+      n.reminderLead !== -1 &&
+      (states[n.id]?.lead ?? n.reminderLead ?? profile.lead) >= 0 &&
+      dueAt(n) - now <= (states[n.id]?.lead ?? n.reminderLead ?? profile.lead) * 60000,
   )
   useEffect(() => {
-    if (faculty) return
+    if (!bell) return
     const pending = [...personal, ...notices].filter(
-      (n) => matches(n, profile) && needsAlert(n, states[n.id], profile.lead, now),
+      (n) =>
+        (faculty ? n.incoming : matches(n, profile)) && needsAlert(n, states[n.id], profile.lead, now),
     )
     if (!pending.length) return
     const changes: States = {}
@@ -306,7 +315,7 @@ function App({ account }: { account?: Session }) {
     })
     if (Object.keys(states).length) toast('Due soon · ' + pending[0].title)
     setStates((s) => ({ ...s, ...changes }))
-  }, [notices, personal, states, profile, now, faculty, toast])
+  }, [notices, personal, states, profile, now, faculty, bell, toast])
   function update(id: string, fields: State) {
     setStates((prev) => ({ ...prev, [id]: { ...prev[id], ...fields } }))
   }
@@ -328,7 +337,7 @@ function App({ account }: { account?: Session }) {
     toast(faculty ? 'Student view' : 'Faculty view')
   }
   function open(n: Notice) {
-    if (!faculty) update(n.id, { read: n.version })
+    if (!faculty || n.incoming) update(n.id, { read: n.version })
     setDetail(n.id)
     setPopup('notice')
   }
@@ -360,9 +369,30 @@ function App({ account }: { account?: Session }) {
     setNotices(data)
     save('notices', data)
     setNow(Date.now())
-    navigate('Published')
-    toast(n.version > 1 ? 'Revision published' : 'Notice published')
+    navigate(n.kind === 'reminder' ? 'Reminders' : 'Published')
+    toast(
+      n.version > 1
+        ? 'Revision published'
+        : n.kind === 'reminder'
+          ? 'Reminder published'
+          : 'Notice published',
+    )
     refresh()
+  }
+  async function removeShared(n: Notice) {
+    if (!account || !admin) return
+    try {
+      await api('admin/delete-notice', account, { id: n.id, version: n.version })
+      request.current++
+      setNotices((prev) => prev.filter((row) => row.id !== n.id))
+      setPopup('')
+      toast(n.kind === 'reminder' ? 'Reminder deleted' : 'Notice deleted')
+      void refresh()
+    } catch (e) {
+      setPopup('')
+      toast((e as Error).message)
+      void refresh()
+    }
   }
   function removePersonal(n: Notice) {
     if (!n.personal) return
@@ -374,7 +404,7 @@ function App({ account }: { account?: Session }) {
   }
   function readAll() {
     const next = { ...states }
-    for (const n of list) next[n.id] = { ...next[n.id], read: n.version }
+    for (const n of inbox) next[n.id] = { ...next[n.id], read: n.version }
     setStates(next)
     toast('All notices marked as read')
   }
@@ -382,7 +412,15 @@ function App({ account }: { account?: Session }) {
   const dashboard = page === 'Dashboard' && !search.trim()
   const timeline = page === 'Deadlines' && !search.trim()
   const section = search.trim() ? 'Search results' : page
-  const contentTitle = dashboard ? (faculty ? 'Published notices' : 'Notice feed') : section
+  const contentTitle = dashboard
+    ? admin
+      ? 'University notices'
+      : staff
+        ? 'Faculty dashboard'
+        : faculty
+          ? 'Published notices'
+          : 'Notice feed'
+    : section
   const deadlineTabs = ['Upcoming', 'Completed', 'Past due']
   const deadlineTab = deadlineTabs.includes(tab) ? tab : 'Upcoming'
   const activeTab = search.trim() ? 'All' : tab
@@ -395,6 +433,9 @@ function App({ account }: { account?: Session }) {
         .every((word) =>
           [n.title, n.summary, n.category, n.body, n.source].join(' ').toLowerCase().includes(word),
         )
+    if (page === 'Reminders' && n.kind !== 'reminder' && !n.due) return false
+    if (page === 'Inbox' && !n.incoming) return false
+    if (page === 'Published' && staff && n.incoming) return false
     if ((page === 'Saved' && !states[n.id]?.saved) || (page === 'Revisions' && n.version === 1))
       return false
     if (category !== 'All' && category !== n.category) return false
@@ -416,7 +457,7 @@ function App({ account }: { account?: Session }) {
           )
           .sort((a, b) => dueAt(b) - dueAt(a))
   const name = account?.name || (faculty ? 'Dr. Priya Nair' : profile.name)
-  const role = faculty ? 'Faculty' : 'Student'
+  const role = admin ? 'Admin' : faculty ? 'Faculty' : 'Student'
   const anyFilter = category !== 'All' || sort !== 'Latest first'
   const close = () => setPopup('')
   const openSettings = () => {
@@ -442,7 +483,14 @@ function App({ account }: { account?: Session }) {
           </div>
         )}
         <nav aria-label="Main">
-          {(faculty ? facultySections : studentSections).map((label) => {
+          {(admin
+            ? ['Dashboard', 'Published', 'Reminders', 'Revisions']
+            : staff
+              ? ['Dashboard', 'Inbox', 'Published', 'Revisions']
+              : faculty
+                ? facultySections
+                : studentSections
+          ).map((label) => {
             const Icon = navIcons[label]
             const active = page === label && category === 'All' && !search
             return (
@@ -454,7 +502,7 @@ function App({ account }: { account?: Session }) {
               >
                 <Icon />
                 {label}
-                {label === 'All notices' && unread.length > 0 && (
+                {(label === 'All notices' || label === 'Inbox') && unread.length > 0 && (
                   <span className="count">{unread.length}</span>
                 )}
               </button>
@@ -485,6 +533,17 @@ function App({ account }: { account?: Session }) {
           >
             <Users />
             Members
+          </button>
+        )}
+        {admin && (
+          <button
+            onClick={() => {
+              setDrawer(false)
+              setPopup('adminSettings')
+            }}
+          >
+            <Gear />
+            Admin settings
           </button>
         )}
         {install && (
@@ -548,7 +607,7 @@ function App({ account }: { account?: Session }) {
               <kbd>Ctrl K</kbd>
             )}
           </div>
-          {!faculty && (
+          {bell && (
             <button
               className="icon bell"
               aria-label="Notifications"
@@ -589,7 +648,7 @@ function App({ account }: { account?: Session }) {
               <div className="popover accountMenu">
                 <strong>{name}</strong>
                 {account && <p>{account.university}</p>}
-                <p>{faculty ? 'Faculty' : profile.department + ' · Year ' + profile.year}</p>
+                <p>{faculty ? role : profile.department + ' · Year ' + profile.year}</p>
                 {!faculty && (
                   <button onClick={openSettings}>
                     <UserRound />
@@ -677,6 +736,28 @@ function App({ account }: { account?: Session }) {
               </svg>
             </section>
           )}
+          {dashboard && admin && (
+            <section className="adminShortcuts" aria-label="University administration">
+              <button onClick={() => setPopup('members')}>
+                <Users />
+                <span>
+                  Manage members<small>Students and faculty</small>
+                </span>
+              </button>
+              <button onClick={() => navigate('Reminders')}>
+                <CalendarClock />
+                <span>
+                  Reminders<small>Deadlines and alerts</small>
+                </span>
+              </button>
+              <button onClick={() => setPopup('adminSettings')}>
+                <Gear />
+                <span>
+                  Admin login<small>University settings</small>
+                </span>
+              </button>
+            </section>
+          )}
           <div className={'layout ' + (!dashboard || faculty ? 'one' : '')}>
             <section className="feed">
               <div className="feedHead">
@@ -687,10 +768,10 @@ function App({ account }: { account?: Session }) {
                     Add deadline
                   </button>
                 )}
-                {faculty && !dashboard && (
+                {faculty && !dashboard && page !== 'Inbox' && (
                   <button className="btn primary" onClick={() => edit()}>
                     <Plus />
-                    Create notice
+                    {admin && page === 'Reminders' ? 'Create reminder' : 'Create notice'}
                   </button>
                 )}
                 {!timeline && !search.trim() && (
@@ -787,7 +868,9 @@ function App({ account }: { account?: Session }) {
                             className="icon"
                             title="Add to calendar"
                             aria-label={'Add ' + n.title + ' to calendar'}
-                            onClick={() => exportNotice(n, states[n.id]?.lead ?? profile.lead)}
+                            onClick={() =>
+                              exportNotice(n, states[n.id]?.lead ?? n.reminderLead ?? profile.lead)
+                            }
                           >
                             <CalendarClock />
                           </button>
@@ -875,32 +958,46 @@ function App({ account }: { account?: Session }) {
             states={states}
             update={(s) => update(selected.id, s)}
             edit={() => edit(selected)}
-            remove={() => removePersonal(selected)}
+            admin={admin}
+            remove={() => (admin ? void removeShared(selected) : removePersonal(selected))}
           />
         </Modal>
       )}
       {popup === 'editor' && (
         <Modal
           title={
-            faculty
+            admin && (editing ? editing.kind === 'reminder' : page === 'Reminders')
               ? editing
-                ? 'Revise notice'
-                : 'Create notice'
-              : editing
-                ? 'Edit deadline'
-                : 'Add deadline'
+                ? 'Edit reminder'
+                : 'Create reminder'
+              : faculty
+                ? editing
+                  ? 'Revise notice'
+                  : 'Create notice'
+                : editing
+                  ? 'Edit deadline'
+                  : 'Add deadline'
           }
           close={close}
           large
         >
           <Editor
-            items={faculty ? notices : personal}
+            admin={admin}
+            reminder={admin && (editing ? editing.kind === 'reminder' : page === 'Reminders')}
+            items={
+              faculty ? notices.filter((n) => n.canEdit !== false && n.kind !== 'reminder') : personal
+            }
             personal={!faculty}
             membership={account?.membership}
             existing={editing}
             profile={profile}
             published={published}
           />
+        </Modal>
+      )}
+      {account?.admin && popup === 'adminSettings' && (
+        <Modal title="Admin settings" close={close} large>
+          <AdminSettings account={account} />
         </Modal>
       )}
       {faculty && account?.admin && popup === 'members' && (
@@ -921,7 +1018,7 @@ function App({ account }: { account?: Session }) {
           />
         </Modal>
       )}
-      {!faculty && popup === 'notifications' && (
+      {bell && popup === 'notifications' && (
         <Modal title="Notifications" close={close}>
           <div className="dialogBody notifications">
             {alerts.length > 0 && (
@@ -954,10 +1051,12 @@ function App({ account }: { account?: Session }) {
               </button>
             ))}
             {!unread.length && <p className="muted">You’ve read all your notices.</p>}
-            <button className="link" onClick={openSettings}>
-              <Settings2 size={16} />
-              Reminder settings
-            </button>
+            {!faculty && (
+              <button className="link" onClick={openSettings}>
+                <Settings2 size={16} />
+                Reminder settings
+              </button>
+            )}
           </div>
         </Modal>
       )}

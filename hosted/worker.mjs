@@ -1,9 +1,9 @@
 // Deploy only behind Sites' authenticated dispatch. Never expose a direct Worker URL.
-import { validate, invalid } from '../server/validation.mjs'
-import { changed, matches } from '../src/domain.mjs'
+import { invalid } from '../server/validation.mjs'
+import { list, publish, removeNotice } from './notices.mjs'
 
 import { principal, register, manage } from './membership.mjs'
-import { authenticate, accountSession, checkCookie, requests } from './accounts.mjs'
+import { authenticate, accountSession, checkCookie, administration } from './accounts.mjs'
 import { publicDirectory } from './directory.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
@@ -47,65 +47,6 @@ async function body(request, url) {
     invalid('Invalid JSON.')
   }
 }
-async function list(db, user) {
-  const faculty = user.role === 'faculty'
-  const statement = faculty
-    ? db
-        .prepare(
-          `SELECT content FROM notice_versions
-  WHERE owner_id=? AND (university_id=? OR (university_id IS NULL AND ?=1))
-  ORDER BY notice_id,version DESC`,
-        )
-        .bind(user.id, user.universityId, user.operator ? 1 : 0)
-    : db
-        .prepare(
-          'SELECT content FROM notice_versions WHERE university_id=? ORDER BY notice_id,version DESC',
-        )
-        .bind(user.universityId)
-  const { results } = await statement.all()
-  const latest = new Map()
-  for (const row of results) {
-    const n = JSON.parse(row.content)
-    if (latest.has(n.id)) {
-      if (faculty || matches(n, user)) latest.get(n.id).history.push(n)
-    } else latest.set(n.id, { ...n, history: [] })
-  }
-  // A retargeted notice must disappear completely, including its older revisions.
-  return [...latest.values()]
-    .filter((n) => faculty || matches(n, user))
-    .sort((a, b) => b.created.localeCompare(a.created))
-}
-async function publish(db, user, input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('A notice is required.')
-  const fields = validate({ ...input, source: user.name })
-  const id = input.id ?? crypto.randomUUID()
-  if (typeof id !== 'string' || !/^[-0-9a-f]{36}$/i.test(id)) invalid('Invalid notice ID.')
-  let version = 1
-  if (input.id != null) {
-    const prior = await db
-      .prepare(
-        'SELECT content FROM notice_versions WHERE owner_id=? AND notice_id=? AND (university_id=? OR (university_id IS NULL AND ?=1)) ORDER BY version DESC LIMIT 1',
-      )
-      .bind(user.id, id, user.universityId, user.operator ? 1 : 0)
-      .first()
-    if (!prior) invalid('Notice not found.', 404)
-    const previous = JSON.parse(prior.content)
-    if (input.version !== previous.version) invalid('A newer revision exists. Reopen the notice.', 409)
-    if (!changed(previous, { ...fields, attachment: '' }).length)
-      invalid('Make a change before publishing a revision.')
-    version = previous.version + 1
-  }
-  const current = { ...fields, id, version, created: new Date().toISOString(), attachment: '' }
-  // The composite primary key makes two simultaneous revisions mutually exclusive.
-  const result = await db
-    .prepare(
-      'INSERT INTO notice_versions (owner_id,notice_id,version,content,university_id) VALUES (?,?,?,?,?) ON CONFLICT (owner_id,notice_id,version) DO NOTHING',
-    )
-    .bind(user.id, id, version, JSON.stringify(current), user.universityId)
-    .run()
-  if (result.meta.changes !== 1) invalid('This version was already published. Reopen the notice.', 409)
-  return current
-}
 export async function handle(request, env, assets = {}) {
   try {
     const url = new URL(request.url)
@@ -115,7 +56,7 @@ export async function handle(request, env, assets = {}) {
         const configured = new Map(profiles.map((p) => [p.code, p.domain]))
         return json(publicDirectory.map((u) => ({ ...u, domain: configured.get(u.code) || u.domain })))
       }
-      const auth = /^\/api\/auth\/(register|login|logout)$/.exec(url.pathname)
+      const auth = /^\/api\/auth\/(register|login|admin-login|logout)$/.exec(url.pathname)
       if (auth) {
         if (request.method !== 'POST') invalid('Method not allowed.', 405)
         const result = await authenticate(request, env, auth[1], await body(request, url))
@@ -129,10 +70,12 @@ export async function handle(request, env, assets = {}) {
         invalid('Sign in again.', 403)
       if (url.pathname === '/api/universities' && request.method === 'POST')
         return json(await register(env, user, await body(request, url)), 201)
-      if (url.pathname === '/api/faculty/requests') {
-        if (request.method === 'GET') return json(await requests(env.DB, user))
+      if (url.pathname === '/api/admin/delete-notice' && request.method === 'POST')
+        return json(await removeNotice(env.DB, user, await body(request, url)))
+      if (url.pathname === '/api/admin/settings') {
+        if (request.method === 'GET') return json(await administration(env.DB, user))
         if (request.method === 'POST')
-          return json(await requests(env.DB, user, await body(request, url)))
+          return json(await administration(env.DB, user, await body(request, url)))
         invalid('Method not allowed.', 405)
       }
       if (url.pathname === '/api/faculty/members') {

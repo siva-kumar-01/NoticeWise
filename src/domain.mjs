@@ -8,6 +8,9 @@ export function matches(n, profile) {
   )
 }
 export function audience(n) {
+  if (n.recipients === 'both') return 'All students and faculty'
+  if (n.recipients === 'faculty') return 'All faculty'
+  if (n.recipients === 'students') return 'All students'
   return [
     n.department === 'All' ? 'All departments' : n.department,
     n.year === 'All' ? 'All years' : 'Year ' + n.year,
@@ -19,6 +22,8 @@ export function changed(before, after) {
     .map((key) => ({ key, label: labels[key], before: before[key], after: after[key] }))
 }
 const labels = {
+  recipients: 'Recipients',
+  reminderLead: 'Reminder (minutes before deadline)',
   title: 'Title',
   category: 'Category',
   summary: 'Summary',
@@ -40,7 +45,7 @@ export function upcoming(list, status, now = Date.now()) {
   return list.filter((n) => dueAt(n) > now && !isDone(n, status)).sort((a, b) => dueAt(a) - dueAt(b))
 }
 export function needsAlert(n, s, minutes, now) {
-  const reminder = s?.lead ?? minutes
+  const reminder = n.reminderLead === -1 ? -1 : (s?.lead ?? n.reminderLead ?? minutes)
   return (
     reminder >= 0 &&
     dueAt(n) > now &&

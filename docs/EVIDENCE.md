@@ -88,7 +88,7 @@ The hosted browser scenario simulates identity headers on loopback and uses SQLi
 
 [Desktop sign-in](screens/public-login.png) · [Phone sign-in](screens/public-phone.png) · [University enrollment](screens/enrollment.png)
 
-## Student and faculty registration
+## Earlier registration flow (version 3, superseded)
 
 The next iteration adds public registration, campus review and user ID and password login. Codex implemented and tested the changes without delegated agents. The university selector uses the [documented directory snapshot](DIRECTORY.md). No credentials, activation codes or live rosters are in these screenshots.
 
@@ -99,6 +99,19 @@ The next iteration adds public registration, campus review and user ID and passw
 - The local tests simulate managed identities and D1. They do not verify a live person's affiliation or send email. Administrator verification and sending the activation email remain manual. The application has no automatic password reset.
 
 [Desktop registration](screens/student-register.png) · [Phone registration](screens/student-register-phone.png) · [Login](screens/public-login.png)
+
+## Direct signup and university administration (version 4)
+
+On 25 December 2026 Codex implemented immediate registration, separate admin login, campus member management, recipient selection and shared reminders. No subagents were used in this change. The model was identified as GPT-6. No reasoning-effort setting was exposed.
+
+- `npm test` passed 27 cases. Tests cover domain and role restrictions, immediate login, owner-only administrator appointment, separate admin credentials, revocation, conflicting revisions and deletes, and identical cohorts on separate campuses. A recipient test initially used an unsupported department. Switching the fixture to Electronics allowed it to exercise audience exclusion.
+- `npm run build:site` passed. The independently built deployment Worker matched the local Worker byte for byte. The release adds migration 0003 without changing earlier migrations.
+- `npm run release` and `npm run test:release` passed. The extracted local demo served its UI, API and assets without installed dependencies.
+- `npm run test:browser` passed all eight scenarios. Fictional accounts exercised direct student and faculty sign-in, administrator setup, admin password login, member management and creating and deleting a faculty reminder. Tests used a local SQLite adapter and the built Worker.
+- Sites reported successful publication of version 4. The owner’s live dashboard showed the new admin controls after refresh. A separate HTTP check without cookies returned 200 for the public page with the new JavaScript bundle and 401 for session, both notice feeds, the roster and admin settings. The rollout checks did not create real members or publish sample notices on the live university.
+- Registration currently checks the campus code and domain, with no proof of mailbox ownership or role. Personal deadlines stay on the device. See [the operational limits and admin setup](HOSTING.md).
+
+[Admin dashboard](screens/admin-dashboard.png) · [Roster](screens/enrollment.png) · [Mobile login](screens/public-phone.png)
 
 ## Release limits
 

@@ -23,7 +23,7 @@ const signIn = '/signin-with-chatgpt?return_to=%2F'
 export function scope(membership?: string): Record<string, string> {
   return { ...authHeaders(), ...(membership ? { 'X-NoticeWise-Membership': membership } : {}) }
 }
-async function api(path: string, account: Session, data?: unknown) {
+export async function api(path: string, account: Session, data?: unknown) {
   const response = await fetch('/api/' + path, {
     method: data ? 'POST' : 'GET',
     cache: 'no-store',
@@ -171,7 +171,7 @@ function Register({ account }: { account: Session }) {
       setDomain('')
       setSeed((s) => s + 1)
       setEmail('')
-      setDone(result.name + ' is registered. Its administrator can now sign in.')
+      setDone(result.name + ' is ready. Its administrator can now use managed sign-in.')
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -198,10 +198,10 @@ function Register({ account }: { account: Session }) {
         />
       </label>
       {initial ? (
-        <div className="fine">Faculty administrator · {account.email}</div>
+        <div className="fine">University administrator · {account.email}</div>
       ) : (
         <label>
-          Faculty administrator email
+          University administrator email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
       )}
@@ -221,37 +221,32 @@ function Register({ account }: { account: Session }) {
     </form>
   )
 }
-interface Pending {
-  id: string
-  first_name: string
-  last_name: string
-  email: string
-  login: string
-  role: string
-  department?: string
-  year?: string
-  activation_expires?: number
-}
-function Review({ account }: { account: Session }) {
+export function AdminSettings({ account }: { account: Session }) {
   const [info, setInfo] = useState<{
     campus?: Campus
-    pending: Pending[]
-    approval?: { email: string; code: string; role: string }
-    waiting: string[]
+    login?: string
+    waiting: Array<{ name: string; code: string }>
   }>()
   const [selected, setSelected] = useState<Campus>()
   const [domain, setDomain] = useState('')
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState('')
-  async function load(data?: unknown) {
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState('')
+  async function load(data?: Record<string, unknown>) {
     setBusy(true)
     setError('')
+    setSaved('')
     try {
-      setInfo(await api('faculty/requests', account, data))
-      setConfirm('')
-    } catch (e) {
-      setError((e as Error).message)
+      const value = await api('admin/settings', account, data)
+      setInfo(value)
+      if (data)
+        setSaved(
+          data.action === 'link'
+            ? 'University connected.'
+            : 'Saved. Use the Admin tab with your user ID and password.',
+        )
+    } catch (err) {
+      setError((err as Error).message)
     } finally {
       setBusy(false)
     }
@@ -259,28 +254,19 @@ function Review({ account }: { account: Session }) {
   useEffect(() => {
     void load()
   }, [])
-  const approval = info?.approval
   return (
-    <section className="review form">
-      <div className="row">
-        <strong>Registration requests</strong>
-        <button type="button" className="link" disabled={busy} onClick={() => void load()}>
-          Refresh
-        </button>
-      </div>
+    <section className="dialogBody form adminArea">
+      <h3>{account.university}</h3>
       {info && !info.campus && account.operator && (
         <form
-          className="form"
+          className="form review"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!selected) return setError('Select your university from the list.')
-            void load({ action: 'link', code: selected.code, domain })
+            if (selected) void load({ action: 'link', code: selected.code, domain })
           }}
         >
-          <p>
-            Connect {account.university} to its directory record to review applications. Confirm the
-            university and email domain carefully. This link is permanent.
-          </p>
+          <h3>Connect your university</h3>
+          <p>Choose the matching AISHE record and confirm the email domain. This link is permanent.</p>
           <CampusPicker
             value={selected}
             onChange={(u) => {
@@ -297,285 +283,381 @@ function Review({ account }: { account: Session }) {
               placeholder="university.ac.in"
             />
           </label>
-          <button className="btn primary" disabled={busy || !selected}>
+          <button className="btn primary" disabled={!selected || busy}>
             Connect university
           </button>
         </form>
       )}
-      {info && !info.campus && !account.operator && (
-        <p>Ask the site administrator to connect your university to the directory.</p>
-      )}
       {info?.campus && (
-        <div className="fine">
-          {info.campus.code} · @{info.campus.domain} · {info.pending.length} awaiting activation
-        </div>
+        <>
+          <p className="muted">
+            {info.campus.code} · @{info.campus.domain}
+          </p>
+          {account.login ? (
+            <p>
+              Signed in as {account.login}. To reset your admin credentials, sign out and use the managed
+              sign-in link on the Admin tab.
+            </p>
+          ) : (
+            <form
+              className="form review"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const form = e.currentTarget
+                const fields = Object.fromEntries(new FormData(form))
+                if (fields.password !== fields.confirm) return setError('Passwords must match.')
+                void load({ action: 'credentials', login: fields.login, password: fields.password })
+                form.reset()
+              }}
+            >
+              <h3>{info.login ? 'Change admin login' : 'Set up admin login'}</h3>
+              <p>
+                Choose credentials for the Admin tab. This signs out existing password sessions for this
+                administrator.
+              </p>
+              <label>
+                Admin user ID
+                <input
+                  name="login"
+                  required
+                  minLength={4}
+                  maxLength={32}
+                  autoComplete="username"
+                  defaultValue={info.login || ''}
+                />
+              </label>
+              <label>
+                New admin password
+                <input
+                  name="password"
+                  required
+                  type="password"
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  placeholder="At least 12 characters"
+                />
+              </label>
+              <label>
+                Confirm admin password
+                <input name="confirm" type="password" required autoComplete="new-password" />
+              </label>
+              <button className="btn primary" disabled={busy}>
+                Save admin login
+              </button>
+            </form>
+          )}
+        </>
       )}
-      {info?.waiting?.length ? (
-        <p className="fine">
-          Waiting for campus setup: {info.waiting.join(', ')}. Use Register another university below for
-          additional campuses.
-        </p>
-      ) : null}
       {error && (
-        <div className="error" role="alert">
+        <div role="alert" className="error">
           {error}
         </div>
       )}
-      {approval && (
-        <div className="activation" role="status">
-          <p>
-            Send this single-use code only to <strong>{approval.email}</strong>. It expires in 24 hours
-            and will only be shown once.
-          </p>
-          <strong className="code">{approval.code}</strong>
-          <a
-            className="link"
-            href={
-              'mailto:' +
-              encodeURIComponent(approval.email) +
-              '?subject=NoticeWise%20activation&body=' +
-              encodeURIComponent(
-                'Your NoticeWise ' +
-                  approval.role +
-                  ' activation code is ' +
-                  approval.code +
-                  '. Sign in at ' +
-                  location.origin +
-                  ' with your user ID and password, then enter the code within 24 hours. If you did not register, please contact your university administrator.',
-              )
-            }
-          >
-            Draft activation email
-          </a>
-        </div>
+      {saved && (
+        <p role="status" className="intro">
+          {saved}
+        </p>
       )}
-      {info && info.pending.length > 0 && (
-        <div className="memberList">
-          {info.pending.map((p) => (
-            <div key={p.id} className="member">
-              <strong>
-                {p.first_name} {p.last_name} ·{' '}
-                {p.role === 'student' ? p.department + ' · Year ' + p.year + ' · Student' : 'Faculty'}
-              </strong>
-              <p>
-                {p.email} · {p.login}
-              </p>
-              {confirm === p.id ? (
-                <>
-                  <p>
-                    Confirm identity and {p.role} status against university records before issuing a
-                    code.
-                  </p>
-                  <div className="actions">
-                    <button
-                      className="btn primary"
-                      disabled={busy}
-                      onClick={() => load({ action: 'issue', id: p.id })}
-                    >
-                      Issue code
-                    </button>
-                    <button className="link" onClick={() => setConfirm('')}>
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              ) : confirm === 'reject' + p.id ? (
-                <div className="actions">
-                  <button
-                    className="btn outline"
-                    disabled={busy}
-                    onClick={() => load({ action: 'reject', id: p.id })}
-                  >
-                    Confirm rejection
-                  </button>
-                  <button className="link" onClick={() => setConfirm('')}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="actions">
-                  <button className="btn outline" disabled={busy} onClick={() => setConfirm(p.id)}>
-                    {(p.activation_expires || 0) > Date.now() ? 'Reissue code' : 'Review request'}
-                  </button>
-                  <button className="link" disabled={busy} onClick={() => setConfirm('reject' + p.id)}>
-                    Reject
-                  </button>
-                </div>
-              )}
+      {account.operator && (
+        <>
+          <h3>Appoint another university’s admin</h3>
+          <p className="muted">
+            Enter the appointed administrator’s ChatGPT email. They can use Admin → Sign in with ChatGPT
+            to set their own user ID and password.
+          </p>
+          {info?.waiting?.length ? (
+            <div className="intro">
+              Universities without an admin:{' '}
+              {info.waiting.map((x) => x.name + ' (' + x.code + ')').join(', ')}
             </div>
-          ))}
-        </div>
+          ) : null}
+          <Register account={account} />
+        </>
       )}
     </section>
   )
 }
 interface Member {
   id: string
+  firstName?: string
+  lastName?: string
   email: string
+  login?: string
   role: string
-  department: string
-  year: string
   admin: number
   active: number
+  department: string
+  year: string
+  created?: number
 }
+function MemberForm({
+  member,
+  save,
+  cancel,
+  busy,
+}: {
+  member?: Member
+  save: (data: Record<string, unknown>) => void
+  cancel: () => void
+  busy: boolean
+}) {
+  const [role, setRole] = useState(member?.role || 'student')
+  return (
+    <form
+      className="form review"
+      onSubmit={(e) => {
+        e.preventDefault()
+        save({
+          ...Object.fromEntries(new FormData(e.currentTarget)),
+          action: member ? 'update' : 'add',
+          id: member?.id,
+          role,
+        })
+      }}
+    >
+      <h3>{member ? 'Edit member' : 'Add managed account'}</h3>
+      {!member && (
+        <p>
+          For a managed sign-in, add the member’s existing ChatGPT university address. For password
+          login, use Register on the public page.
+        </p>
+      )}
+      {member && (
+        <div className="fieldGrid">
+          <label>
+            First name
+            <input name="firstName" required maxLength={35} defaultValue={member.firstName || ''} />
+          </label>
+          <label>
+            Last name
+            <input name="lastName" required maxLength={35} defaultValue={member.lastName || ''} />
+          </label>
+        </div>
+      )}
+      {member?.login && (
+        <label>
+          User ID
+          <input name="login" minLength={4} maxLength={32} required defaultValue={member.login} />
+        </label>
+      )}
+      <label>
+        Member email
+        <input name="email" type="email" required defaultValue={member?.email || ''} />
+      </label>
+      <label>
+        Role
+        <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="student">Student</option>
+          <option value="faculty">Faculty</option>
+        </select>
+      </label>
+      {role === 'student' && (
+        <div className="fieldGrid">
+          <label>
+            Department
+            <select name="department" defaultValue={member?.department || departments[0]}>
+              {departments.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Year
+            <select name="year" defaultValue={member?.year || years[0]}>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  Year {y}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {member && (
+        <p>
+          Saving signs out this member’s password sessions. Check any change to their role before saving.
+        </p>
+      )}
+      <div className="actions">
+        <button className="btn primary" disabled={busy}>
+          {member ? 'Save changes' : 'Add member'}
+        </button>
+        <button type="button" className="link" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function Members({ account }: { account: Session }) {
-  const [members, setMembers] = useState<Member[]>([])
-  const [role, setRole] = useState('student')
-  const [email, setEmail] = useState('')
+  const [rows, setRows] = useState<Member[]>([])
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [edit, setEdit] = useState<Member | 'add'>()
+  const [confirm, setConfirm] = useState<{ member: Member; action: string }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [q, setQ] = useState('')
-  const [department, setDepartment] = useState(departments[0])
-  const [year, setYear] = useState(years[0])
-  const [confirmed, setConfirmed] = useState('')
-  async function update(data?: {
-    action: string
-    id?: string
-    email?: string
-    role?: string
-    department?: string
-    year?: string
-  }) {
-    setBusy(true)
+  const [message, setMessage] = useState('')
+  function cancel() {
+    setEdit(undefined)
+    setConfirm(undefined)
     setError('')
+    setMessage('')
+  }
+  async function refresh(data?: Record<string, unknown>) {
+    setError('')
+    setMessage('')
+    setBusy(true)
     try {
-      setMembers(await api('faculty/members', account, data))
-      if (data?.action === 'add') {
-        setEmail('')
+      setRows(await api('faculty/members', account, data))
+      cancel()
+      if (data) {
+        setMessage(data.action === 'delete' ? 'Member deleted.' : 'Member saved.')
         setQ('')
+        setFilter('all')
       }
-      setConfirmed('')
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (e) {
+      setError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
   useEffect(() => {
-    void update()
+    void refresh()
   }, [])
+  const show = rows.filter(
+    (m) =>
+      (filter === 'all' || (!m.admin && m.role === filter)) &&
+      [m.email, m.login, m.firstName, m.lastName, m.department]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  )
   return (
-    <div className="dialogBody form">
-      <h3>{account.university}</h3>
-      <Review account={account} />
-      <h3>Existing accounts</h3>
-      <p className="muted">
-        Add the email the member uses to sign in with ChatGPT. Each account can join one university with
-        one role. No email is sent.
-      </p>
-      <form
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void update({ action: 'add', role, email, department, year })
-        }}
-      >
-        <div className="fieldGrid">
+    <div className="dialogBody form adminArea">
+      <div className="row">
+        <h3>{account.university}</h3>
+        <button className="link" disabled={busy} onClick={() => refresh()}>
+          Refresh
+        </button>
+      </div>
+      {edit ? (
+        <MemberForm
+          member={edit === 'add' ? undefined : edit}
+          cancel={cancel}
+          save={refresh}
+          busy={busy}
+        />
+      ) : confirm ? (
+        <div className="review form">
+          <h3>
+            {confirm.action === 'delete'
+              ? 'Delete member permanently?'
+              : confirm.action === 'disable'
+                ? 'Disable access?'
+                : 'Restore access?'}
+          </h3>
+          <strong>{confirm.member.email}</strong>
+          {confirm.action === 'delete' && (
+            <p>
+              This removes this member’s login and university membership. Published notices stay
+              available until deleted separately.
+            </p>
+          )}
+          <div className="actions">
+            <button
+              className={'btn ' + (confirm.action === 'delete' ? 'danger' : 'primary')}
+              disabled={busy}
+              onClick={() => refresh({ action: confirm.action, id: confirm.member.id })}
+            >
+              Confirm {confirm.action}
+            </button>
+            <button className="link" onClick={cancel}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="memberFilters">
+            {['all', 'student', 'faculty'].map((k) => (
+              <button key={k} aria-pressed={k === filter} onClick={() => setFilter(k)}>
+                {k === 'student' ? 'Students' : k === 'faculty' ? 'Faculty' : 'All'} (
+                {k === 'all' ? rows.length : rows.filter((m) => !m.admin && m.role === k).length})
+              </button>
+            ))}
+          </div>
           <label>
-            Member email
+            Search members
             <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@university.edu"
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Name, user ID, email or department"
             />
           </label>
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="student">Student</option>
-              <option value="faculty">Faculty</option>
-            </select>
-          </label>
-        </div>
-        {role === 'student' && (
-          <div className="fieldGrid">
-            <label>
-              Department
-              <select value={department} onChange={(e) => setDepartment(e.target.value)}>
-                {departments.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Year
-              <select value={year} onChange={(e) => setYear(e.target.value)}>
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    Year {y}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-        <button className="btn primary" disabled={busy}>
-          Add member
-        </button>
-      </form>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <label>
-        Members ({members.length})
-        <input
-          type="search"
-          value={q}
-          placeholder="Find a member by email"
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </label>
-      <section className="memberList">
-        {members
-          .filter((m) => m.email.toLowerCase().includes(q.trim().toLowerCase()))
-          .map((m) => (
-            <div className="row member" key={m.id}>
-              <div>
-                <strong>{m.email}</strong>
+          <div className="roster">
+            {show.map((m) => (
+              <div className="member" key={m.id}>
+                <div className="row">
+                  <strong>
+                    {[m.firstName, m.lastName].filter(Boolean).join(' ') || m.login || m.email}
+                  </strong>
+                  <b className="memberRole">
+                    {m.admin ? 'Admin' : m.role === 'student' ? 'Student' : 'Faculty'}
+                    {!m.active ? ' · Disabled' : ''}
+                  </b>
+                </div>
+                {(m.login || m.firstName) && <div>{m.email}</div>}
                 <p className="fine">
-                  {m.admin
-                    ? 'Faculty administrator'
-                    : m.role === 'student'
-                      ? m.department + ' · Year ' + m.year + ' · Student'
-                      : 'Faculty'}
-                  {!m.active ? ' · Disabled' : ''}
+                  {[
+                    m.login && 'ID: ' + m.login,
+                    m.department,
+                    m.year && 'Year ' + m.year,
+                    m.created && 'Joined ' + new Date(m.created).toLocaleDateString(),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
-              </div>
-              {!m.admin &&
-                (confirmed === m.id ? (
+                {!m.admin && (
                   <div className="actions">
-                    <button className="link" onClick={() => setConfirmed('')}>
-                      Cancel
+                    <button className="btn outline" onClick={() => setEdit(m)}>
+                      Edit
                     </button>
                     <button
-                      className="btn outline"
-                      disabled={busy}
-                      onClick={() => update({ action: m.active ? 'disable' : 'enable', id: m.id })}
+                      className="link"
+                      onClick={() => setConfirm({ member: m, action: m.active ? 'disable' : 'enable' })}
                     >
-                      Confirm
+                      {m.active ? 'Disable' : 'Enable'}
+                    </button>
+                    <button
+                      className="link remove"
+                      onClick={() => setConfirm({ member: m, action: 'delete' })}
+                    >
+                      Delete
                     </button>
                   </div>
-                ) : (
-                  <button className="btn outline" onClick={() => setConfirmed(m.id)}>
-                    {m.active ? 'Disable' : 'Enable'}
-                  </button>
-                ))}
-            </div>
-          ))}
-      </section>
-      {account.operator && (
-        <details className="universitySetup">
-          <summary>Register another university</summary>
-          <p className="muted">
-            Use a separate administrator account. You will not have access to that university’s members
-            or notices.
-          </p>
-          <Register account={account} />
-        </details>
+                )}
+              </div>
+            ))}
+            {!busy && !show.length && <p className="muted">No matching members.</p>}
+          </div>
+          <button className="btn outline" onClick={() => setEdit('add')}>
+            Add managed account
+          </button>
+        </>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <p className="intro" role="status">
+          {message}
+        </p>
       )}
     </div>
   )

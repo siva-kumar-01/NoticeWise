@@ -177,16 +177,17 @@ export function AuthForm({ signIn }: { signIn: string }) {
   const [role, setRole] = useState('student')
   const [login, setLogin] = useState('')
   const [show, setShow] = useState(false)
-  const [pending, setPending] = useState(false)
+  const [admin, setAdmin] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const student = role === 'student'
-  function switchTo(signup: boolean) {
-    if (signup === register && !pending) return
+  function switchTo(signup: boolean, asAdmin = false) {
+    if (signup === register && admin === asAdmin) return
+    setAdmin(asAdmin)
     setRegister(signup)
     setShow(false)
-    setPending(false)
+    setLogin('')
     setError('')
     setNote('')
     setCampus(undefined)
@@ -198,22 +199,16 @@ export function AuthForm({ signIn }: { signIn: string }) {
     const data = Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true)
     try {
-      const result = await post(register ? 'register' : 'login', {
+      const result = await post(register ? 'register' : admin ? 'admin-login' : 'login', {
         ...data,
         code: campus?.code,
         role: register ? role : undefined,
       })
-      if (result.pending) {
-        setNote(
-          result.needsAdmin
-            ? 'Registration received. Your university needs an administrator before it can approve your account.'
-            : result.issued
-              ? 'Your university has issued a code. Check your university email.'
-              : 'Your administrator must verify your role and send a code to your university email. Enter it once to activate your account.',
-        )
+      if (result.registered) {
         setRegister(false)
-        setPending(true)
         setShow(false)
+        setCampus(undefined)
+        setNote('Registration complete. Enter your password to log in.')
         return
       }
       inMemory = result.token || ''
@@ -227,24 +222,36 @@ export function AuthForm({ signIn }: { signIn: string }) {
   return (
     <>
       <div className="authTabs" aria-label="Account access">
-        <button type="button" disabled={busy} aria-pressed={!register} onClick={() => switchTo(false)}>
+        <button
+          type="button"
+          disabled={busy}
+          aria-pressed={!register && !admin}
+          onClick={() => switchTo(false)}
+        >
           Log in
         </button>
         <button type="button" disabled={busy} aria-pressed={register} onClick={() => switchTo(true)}>
           Register
         </button>
+        <button type="button" disabled={busy} aria-pressed={admin} onClick={() => switchTo(false, true)}>
+          Admin
+        </button>
       </div>
       <div className="authTitle">
-        <h2>{register ? 'Create your account' : pending ? 'Activate your account' : 'Welcome back'}</h2>
-        <p>
+        <h2>{register ? 'Create your account' : admin ? 'University admin login' : 'Welcome back'}</h2>
+        <p role="status">
           {register
             ? 'Choose your role at your university.'
-            : pending
-              ? note
-              : 'Log in to your university dashboard.'}
+            : admin
+              ? 'Use the administrator credentials assigned to your university.'
+              : note || 'Log in to your university dashboard.'}
         </p>
       </div>
-      <form className="form credentials" key={register ? 'register' : 'login'} onSubmit={submit}>
+      <form
+        className="form credentials"
+        key={register ? 'register' : admin ? 'admin' : 'login'}
+        onSubmit={submit}
+      >
         {register && (
           <>
             <div className="chooseRole" role="group" aria-label="Register as">
@@ -347,18 +354,6 @@ export function AuthForm({ signIn }: { signIn: string }) {
             {show ? <EyeOff /> : <Eye />}
           </button>
         </div>
-        {pending && (
-          <label>
-            Activation code
-            <input
-              name="activation"
-              autoComplete="one-time-code"
-              required
-              placeholder="Enter your one-time code"
-              maxLength={16}
-            />
-          </label>
-        )}
         {error && (
           <div className="error" role="alert">
             {error}
@@ -367,7 +362,7 @@ export function AuthForm({ signIn }: { signIn: string }) {
         {register && (
           <div className="authHint">
             <LockKeyhole />
-            Your university verifies your role before activation. Use a new password for NoticeWise.
+            Use a new password for NoticeWise. Your role and university are fixed when you register.
           </div>
         )}
         <button className="btn primary" type="submit" disabled={busy}>
@@ -375,12 +370,12 @@ export function AuthForm({ signIn }: { signIn: string }) {
             ? 'Please wait…'
             : register
               ? 'Register as ' + (student ? 'student' : 'faculty')
-              : pending
-                ? 'Activate and log in'
+              : admin
+                ? 'Log in as admin'
                 : 'Log in'}
         </button>
       </form>
-      {!register && !pending && (
+      {!register && !admin && (
         <div className="authFoot">
           New to NoticeWise?{' '}
           <button className="link" type="button" onClick={() => switchTo(true)}>
@@ -388,14 +383,11 @@ export function AuthForm({ signIn }: { signIn: string }) {
           </button>
         </div>
       )}
-      {pending && (
-        <button className="link" onClick={() => switchTo(false)}>
-          Back to login
-        </button>
-      )}
       {!register && (
         <div className="legacy">
-          <span>Administrators &amp; existing accounts</span>
+          <span>
+            {admin ? 'First-time admin setup or password change' : 'Existing managed accounts'}
+          </span>
           <a className="link" href={signIn} target="_top">
             Sign in with ChatGPT
           </a>

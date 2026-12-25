@@ -8,9 +8,9 @@ NoticeWise is an installable academic notice board. Faculty can import a circula
 
 Select **Register**, choose Student or Faculty, and enter your first and last names, university, campus email, user ID and a new NoticeWise password. Students also choose a department and year. The [directory](docs/DIRECTORY.md) includes 1,400 Indian university entries searchable by name, state, AISHE code and common abbreviations.
 
-Your university administrator verifies the requested role and sends a single-use code to your university address. Enter it once to activate. On future visits, enter only your user ID and password. The server opens the dashboard for your assigned university and role.
+After registration, sign in immediately with your user ID and password. NoticeWise opens the dashboard for your account. **Email ownership, affiliation and role are currently unverified.** Anyone who enters an available address matching the university domain can register as a student or faculty member. Use this version for non-sensitive information only.
 
-Faculty publish and revise their own notices. Students see notices and revisions for their university, department and year. Administrators and existing members can use the managed sign-in link below the login form. See [account setup, approval and hosting](docs/HOSTING.md).
+Faculty can post to all students or select a department and year. University admins can also send notices and reminders to faculty or both groups, edit or remove campus posts and manage student and faculty records. Appointed admins use **Admin** for their separate login. See [administrator setup and access controls](docs/HOSTING.md).
 
 [Registration screen](docs/screens/student-register.png) · [Mobile registration](docs/screens/student-register-phone.png)
 

@@ -100,6 +100,13 @@ export function Badges({ n }: { n: Notice }) {
   const Icon = icons[n.category]
   return (
     <div className="badges">
+      {n.kind === 'reminder' && (
+        <span className="badge revised">
+          <Bell />
+          Reminder
+        </span>
+      )}
+      {n.incoming && <span className="badge important">From admin</span>}
       <span className={'badge ' + n.category}>
         <Icon />
         {n.category}
@@ -132,7 +139,7 @@ export function NoticeCard({
   open: () => void
   toggle: () => void
 }) {
-  const unread = !faculty && (state.read || 0) < n.version
+  const unread = (!faculty || n.incoming) && (state.read || 0) < n.version
   return (
     <article className="card notice" onClick={open}>
       <div className="row">
@@ -214,9 +221,18 @@ export function DeadlineItem({ n, open }: { n: Notice; open: () => void }) {
     </button>
   )
 }
-export function LeadSelect({ lead, onChange }: { lead: number; onChange: (v: number) => void }) {
+export function LeadSelect({
+  lead,
+  onChange,
+  allowPreference = false,
+}: {
+  lead: number
+  onChange: (v: number) => void
+  allowPreference?: boolean
+}) {
   return (
     <select value={lead} aria-label="Remind me" onChange={(e) => onChange(Number(e.target.value))}>
+      {allowPreference && <option value={-2}>Use recipient’s preference</option>}
       {reminders.map(([v, t]) => (
         <option key={v} value={v}>
           {t}
@@ -238,7 +254,9 @@ export function Detail({
   update,
   edit,
   remove,
+  admin = false,
 }: {
+  admin?: boolean
   n: Notice
   faculty: boolean
   profile: Profile
@@ -250,7 +268,7 @@ export function Detail({
   const [confirm, setConfirm] = useState(false)
   const state = states[n.id] || {}
   const done = isDone(n, states)
-  const lead = state.lead ?? profile.lead
+  const lead = n.reminderLead === -1 ? -1 : (state.lead ?? n.reminderLead ?? profile.lead)
   const past = dueAt(n) < Date.now()
   return (
     <div className="dialogBody detail">
@@ -286,9 +304,14 @@ export function Detail({
             <CalendarDays />
             {done && !faculty ? 'Completed' : past ? 'Past deadline' : 'Due'} · {full(n.due)}
           </div>
+          {faculty && (
+            <p className="fine">
+              Reminder · {reminders.find(([v]) => v === n.reminderLead)?.[1] ?? 'Recipient’s preference'}
+            </p>
+          )}
           {!faculty && (
             <>
-              {!done && !past && (
+              {!done && !past && n.reminderLead !== -1 && (
                 <label className="row">
                   <span>
                     <Bell size={16} />
@@ -346,12 +369,33 @@ export function Detail({
           <p className="fine">Originally published {full(n.history[n.history.length - 1].created)}</p>
         </div>
       )}
-      {faculty && (
+      {faculty && n.canEdit !== false && (
         <button className="btn primary" onClick={edit}>
           <PenLine />
-          Revise notice
+          {n.kind === 'reminder' ? 'Edit reminder' : 'Revise notice'}
         </button>
       )}
+      {admin &&
+        (confirm ? (
+          <div className="review form">
+            <strong>
+              Delete this {n.kind === 'reminder' ? 'reminder' : 'notice'} and all its revisions for
+              everyone?
+            </strong>
+            <div className="actions">
+              <button className="btn danger" onClick={remove}>
+                Confirm deletion
+              </button>
+              <button className="link" onClick={() => setConfirm(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button className="link remove" onClick={() => setConfirm(true)}>
+            Delete {n.kind === 'reminder' ? 'reminder' : 'notice'}
+          </button>
+        ))}
       {n.personal &&
         (confirm ? (
           <div className="actions">

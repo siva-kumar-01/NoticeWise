@@ -131,12 +131,16 @@ export function Settings({ profile, submit }: { profile: Profile; submit: (profi
 }
 export function Editor({
   existing: original,
+  admin = false,
+  reminder = false,
   membership,
   profile,
   published,
   items,
   personal,
 }: {
+  admin?: boolean
+  reminder?: boolean
   existing?: Notice
   membership?: string
   profile: Profile
@@ -145,20 +149,35 @@ export function Editor({
   personal: boolean
 }) {
   const [existing, setExisting] = useState(original)
-  const [stage, setStage] = useState(original ? 'edit' : 'start')
-  const empty = hosted ? { ...blank, source: profile.name } : blank
-  const [form, setForm] = useState<Draft>(existing || empty)
+  const [stage, setStage] = useState(original || reminder ? 'edit' : 'start')
+  const general = admin ? 'both' : 'students'
+  const empty: Draft = hosted
+    ? { ...blank, source: profile.name, kind: reminder ? 'reminder' : 'notice', recipients: general }
+    : blank
+  const [form, setForm] = useState<Draft>(() =>
+    existing && hosted && !personal
+      ? {
+          ...existing,
+          source: profile.name,
+          recipients:
+            existing.recipients ||
+            (existing.department !== 'All' || existing.year !== 'All' ? 'cohort' : 'students'),
+        }
+      : existing || empty,
+  )
   const [source, setSource] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [dates, setDates] = useState<{ iso: string; assumed: boolean; text: string; rank: number }[]>([])
   const top = useRef<HTMLDivElement>(null)
-  const candidate: Notice | undefined = existing ? undefined : related(form.title, items)
+  const candidate: Notice | undefined = existing || reminder ? undefined : related(form.title, items)
   function linkRevision(n: Notice) {
     setExisting(n)
     update({
-      source: n.source,
+      source: hosted ? profile.name : n.source,
+      recipients: n.recipients,
+      reminderLead: n.reminderLead,
       department: n.department,
       year: n.year,
       category: n.category,
@@ -195,7 +214,20 @@ export function Editor({
     try {
       const { analyze } = await import('./analyze.mjs')
       const result = analyze(source.trim())
-      setForm({ ...empty, ...result.fields })
+      const fields = result.fields
+      const cohort =
+        fields.category !== 'General' && (fields.department !== 'All' || fields.year !== 'All')
+      setForm({
+        ...empty,
+        ...fields,
+        ...(hosted && !personal
+          ? {
+              source: profile.name,
+              recipients: cohort ? 'cohort' : general,
+              ...(!cohort ? { department: 'All', year: 'All' } : {}),
+            }
+          : {}),
+      })
       setDates(result.dates)
       move('edit')
     } catch {
@@ -345,9 +377,24 @@ export function Editor({
             e.preventDefault()
             if (
               !form.title.trim() ||
-              (!personal && [form.summary, form.body, form.source].some((x) => !x.trim()))
+              (!personal && !reminder && [form.summary, form.body, form.source].some((x) => !x.trim()))
             )
               return setMessage('Complete the required fields.')
+            if (
+              hosted &&
+              !personal &&
+              form.recipients === 'cohort' &&
+              form.department === 'All' &&
+              form.year === 'All'
+            )
+              return setMessage('Choose a department or year for these students.')
+            if (reminder) {
+              if (form.reminderLead === -1) return setMessage('Set a reminder time.')
+              update({
+                summary: form.summary.trim() || form.title,
+                body: form.summary.trim() || form.title,
+              })
+            }
             if (personal)
               update({
                 source: 'Personal',
@@ -407,16 +454,16 @@ export function Editor({
             />
           </label>
           <label>
-            {personal ? 'Notes (optional)' : 'Summary'}
+            {personal || reminder ? 'Notes (optional)' : 'Summary'}
             <textarea
               rows={3}
-              required={!personal}
+              required={!personal && !reminder}
               maxLength={480}
               value={form.summary}
               onChange={(e) => update({ summary: e.target.value })}
             />
           </label>
-          {(!personal || source || existing) && (
+          {!reminder && (!personal || source || existing) && (
             <label>
               {personal ? 'Source text' : 'Full notice'}
               <textarea
@@ -431,7 +478,17 @@ export function Editor({
           <div className="fieldGrid">
             <label>
               Category
-              <select value={form.category} onChange={(e) => update({ category: e.target.value })}>
+              <select
+                value={form.category}
+                onChange={(e) =>
+                  update({
+                    category: e.target.value,
+                    ...(hosted && !personal && e.target.value === 'General'
+                      ? { recipients: general, department: 'All', year: 'All' }
+                      : {}),
+                  })
+                }
+              >
                 {categories.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
@@ -450,18 +507,58 @@ export function Editor({
               </label>
             )}
           </div>
-          {!personal && <Fields all value={form} update={update} />}
+          {hosted && !personal && (
+            <div className="audienceBox form">
+              <label>
+                Send to
+                <select
+                  value={form.recipients}
+                  onChange={(e) => {
+                    const recipients = e.target.value as Draft['recipients']
+                    update({
+                      recipients,
+                      ...(recipients === 'cohort' ? {} : { department: 'All', year: 'All' }),
+                    })
+                  }}
+                >
+                  {admin && <option value="both">Students and faculty</option>}
+                  <option value="students">All students</option>
+                  {admin && <option value="faculty">All faculty</option>}
+                  <option value="cohort">Student department and year</option>
+                </select>
+              </label>
+              {form.recipients === 'cohort' ? (
+                <Fields all value={form} update={update} />
+              ) : (
+                <p className="fine">
+                  {audience(form)} at your university will receive this{' '}
+                  {reminder ? 'reminder' : 'notice'}.
+                </p>
+              )}
+            </div>
+          )}
+          {!hosted && !personal && <Fields all value={form} update={update} />}
           <label>
-            {personal ? 'Deadline' : 'Deadline (optional)'}
+            {personal || reminder ? 'Deadline' : 'Deadline (optional)'}
             <input
               type="datetime-local"
-              required={personal}
+              required={personal || reminder}
               value={dateInput(form.due)}
               onChange={(e) =>
                 update({ due: e.target.value ? new Date(e.target.value).toISOString() : '' })
               }
             />
           </label>
+          {hosted && !personal && form.due && (
+            <label>
+              Default reminder
+              <LeadSelect
+                lead={form.reminderLead ?? (reminder ? 1440 : -2)}
+                allowPreference={!reminder}
+                onChange={(lead) => update({ reminderLead: lead === -2 ? undefined : lead })}
+              />
+            </label>
+          )}
           {dates.length > 1 && (
             <div className="actions">
               {dates.slice(0, 6).map((d, i) => (
@@ -486,14 +583,14 @@ export function Editor({
           </label>
           {error}
           <div className="actions split">
-            {!existing && (
+            {!existing && !reminder && (
               <button type="button" className="btn outline" onClick={() => move('start')}>
                 <ArrowLeft />
                 Import
               </button>
             )}
             <button className="btn primary">
-              {personal ? 'Review deadline' : 'Review notice'}
+              {personal ? 'Review deadline' : reminder ? 'Review reminder' : 'Review notice'}
               <ArrowRight />
             </button>
           </div>
@@ -510,7 +607,8 @@ export function Editor({
               </p>
               <div className="intro">
                 {hosted
-                  ? 'Only students in the selected audience will receive this notice.'
+                  ? 'Only the selected audience at your university will receive this ' +
+                    (reminder ? 'reminder.' : 'notice.')
                   : matches(form, profile)
                     ? profile.name + ' will see this notice.'
                     : 'This notice is outside ' + profile.name + '’s current audience.'}
@@ -551,7 +649,9 @@ export function Editor({
                   ? 'Publishing…'
                   : existing
                     ? 'Publish revision'
-                    : 'Publish notice'}
+                    : reminder
+                      ? 'Publish reminder'
+                      : 'Publish notice'}
             </button>
           </div>
         </>
