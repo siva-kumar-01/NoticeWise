@@ -4,12 +4,13 @@ import { once } from 'node:events'
 import { fixture } from './fixture.mjs'
 import { existsSync } from 'node:fs'
 
-test('faculty and student sessions stay separate on the same device', async ({ page }) => {
+async function withWorker(page, run) {
   test.skip(!existsSync('.tmp/site-build/server/index.js'), 'Run npm run build:site first')
   const { default: worker } = await import('../.tmp/site-build/server/index.js')
   const { env, headers, student, close } = fixture(false)
   delete headers['x-noticewise-membership']
   delete student['x-noticewise-membership']
+  student['oai-authenticated-user-email'] = 'student@iitm.ac.in'
   let identity = {}
   const server = createServer(async (req, res) => {
     const chunks = []
@@ -28,6 +29,22 @@ test('faculty and student sessions stay separate on the same device', async ({ p
   await once(server, 'listening')
   try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/')
+    await run({
+      headers,
+      student,
+      setIdentity: (value) => {
+        identity = value
+      },
+    })
+  } finally {
+    server.closeAllConnections()
+    server.close()
+    close()
+  }
+}
+
+test('faculty and student sessions stay separate on the same device', async ({ page }) => {
+  await withWorker(page, async ({ headers, student, setIdentity }) => {
     await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toHaveAttribute(
       'href',
       '/signin-with-chatgpt?return_to=%2F',
@@ -37,20 +54,21 @@ test('faculty and student sessions stay separate on the same device', async ({ p
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: '.tmp/public-phone.png' })
     await page.setViewportSize({ width: 1440, height: 940 })
-    identity = student
+    setIdentity(student)
     await page.reload()
     await expect(page.getByText('Join your university')).toBeVisible()
     await expect(page.locator('.notice')).toHaveCount(0)
-    identity = headers
+    setIdentity(headers)
     await page.reload()
-    await page.getByLabel('University name').fill('North University')
+    await page.getByLabel('University name').fill('IIT Madras')
+    await page.getByRole('option', { name: /U-0456/ }).click()
     await page.getByRole('button', { name: 'Register university' }).click()
     await expect(page.getByText('Faculty', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Members', exact: true }).click()
-    await page.getByLabel('Member email').fill('student@example.test')
+    await page.getByLabel('Member email').fill('student@iitm.ac.in')
     await page.getByRole('combobox', { name: 'Year', exact: true }).selectOption('3')
     await page.getByRole('button', { name: 'Add member' }).click()
-    await expect(page.getByText('student@example.test', { exact: true })).toBeVisible()
+    await expect(page.getByText('student@iitm.ac.in', { exact: true })).toBeVisible()
     await page.screenshot({ path: '.tmp/enrollment.png' })
     await page.getByRole('dialog').getByLabel('Close').click()
     await expect(page.getByText(/Student preview|Switch to student|Student settings/)).toHaveCount(0)
@@ -70,7 +88,7 @@ test('faculty and student sessions stay separate on the same device', async ({ p
     await page.reload()
     await expect(page.locator('.notice')).toHaveCount(1)
     await expect(page.getByText('Create notice')).toBeVisible()
-    identity = student
+    setIdentity(student)
     await page.evaluate(() => {
       localStorage.setItem('nw-faculty', 'true')
       localStorage.setItem('nw-user-student%3Alocal-student:faculty', 'true')
@@ -97,7 +115,7 @@ test('faculty and student sessions stay separate on the same device', async ({ p
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready
     })
-    identity = {}
+    setIdentity({})
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await expect(page.getByRole('link', { name: 'Sign in with ChatGPT' })).toBeVisible()
     await expect(page.locator('.notice')).toHaveCount(0)
@@ -112,9 +130,74 @@ test('faculty and student sessions stay separate on the same device', async ({ p
           .some((item) => item.url.includes('/api/'))
       }),
     ).toBeFalsy()
-  } finally {
-    server.closeAllConnections()
-    server.close()
-    close()
-  }
+  })
+})
+
+test('register, approve, activate and log in again with just user ID and password', async ({ page }) => {
+  test.setTimeout(120000)
+  await withWorker(page, async ({ setIdentity, headers }) => {
+    for (const role of ['student', 'faculty']) {
+      const id = role + '.test'
+      const password = 'noticewise fixture only'
+      const getButton = (name) => page.getByRole('button', { name, exact: true })
+      await getButton('Register').click()
+      await getButton(role === 'student' ? 'Student' : 'Faculty').click()
+      await page.getByLabel('First name').fill('Anika')
+      await page.getByLabel('Last name').fill('Kapoor')
+      await page.getByLabel('University name').fill('IIT Madras')
+      await page.getByRole('option', { name: /U-0456/ }).click()
+      await page.getByLabel('University email').fill(id + '@iitm.ac.in')
+      if (role === 'student') {
+        await page.getByRole('combobox', { name: 'Department' }).selectOption('Computer Science')
+        await page.getByRole('combobox', { name: 'Year' }).selectOption('3')
+      }
+      await page.getByLabel('User ID').fill(id)
+      await page.getByLabel('Password', { exact: true }).fill(password)
+      if (role === 'student') {
+        await page.screenshot({ path: '.tmp/student-register.png', fullPage: true })
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.screenshot({ path: '.tmp/student-register-phone.png', fullPage: true })
+        await page.setViewportSize({ width: 1440, height: 940 })
+      }
+      await getButton('Register as ' + role).click()
+      await expect(page.getByRole('heading', { name: 'Activate your account' })).toBeVisible({
+        timeout: 15000,
+      })
+      setIdentity(headers)
+      await page.reload()
+      if (role === 'student') {
+        await page.getByLabel('University name').fill('U-0456')
+        await page.getByRole('option', { name: /U-0456/ }).click()
+        await getButton('Register university').click()
+      }
+      await getButton('Members').click()
+      await getButton('Review request').click()
+      await getButton('Issue code').click()
+      const code = await page.locator('.activation .code').innerText()
+      expect(code.length).toEqual(16)
+      setIdentity({})
+      await page.reload()
+      const login = async () => {
+        await page.getByLabel('User ID').fill(id)
+        await page.getByLabel('Password', { exact: true }).fill(password)
+        await page.locator('form').getByRole('button', { name: 'Log in' }).click()
+      }
+      await login()
+      await page.getByLabel('Activation code').fill(code)
+      await getButton('Activate and log in').click()
+      const dash = role === 'faculty' ? 'Create notice' : 'Deadlines'
+      await expect(getButton(dash)).toBeVisible({ timeout: 15000 })
+      await expect(getButton('Members')).toHaveCount(0)
+      const exit = async () => {
+        await page.getByLabel('Account menu').click()
+        await getButton('Sign out').click()
+        await expect(page.getByText('Welcome back')).toBeVisible()
+      }
+      await exit()
+      await login()
+      await expect(getButton(dash)).toBeVisible({ timeout: 15000 })
+      await expect(getButton(role === 'faculty' ? 'Deadlines' : 'Create notice')).toHaveCount(0)
+      await exit()
+    }
+  })
 })

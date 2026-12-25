@@ -6,9 +6,13 @@ NoticeWise is an installable academic notice board. Faculty can import a circula
 
 ## [Open NoticeWise](https://noticewise.endlesshazelnut.chatgpt.site/)
 
-Anyone can reach the sign-in page. Sign in with the ChatGPT account enrolled by your university. An unassigned account sees instructions for requesting access. Each account belongs to one university and has one role.
+Select **Register**, choose Student or Faculty, and enter your first and last names, university, campus email, user ID and a new NoticeWise password. Students also choose a department and year. The [directory](docs/DIRECTORY.md) includes 1,400 Indian university entries searchable by name, state, AISHE code and common abbreviations.
 
-Faculty can publish and revise their own notices. Students see notices and revisions matching their university, department and year. University administrators use **Members** to add or disable accounts. The site owner registers the first university on initial sign-in and can register additional universities with separate administrators. See [hosting and tests](docs/HOSTING.md).
+Your university administrator verifies the requested role and sends a single-use code to your university address. Enter it once to activate. On future visits, enter only your user ID and password. The server opens the dashboard for your assigned university and role.
+
+Faculty publish and revise their own notices. Students see notices and revisions for their university, department and year. Administrators and existing members can use the managed sign-in link below the login form. See [account setup, approval and hosting](docs/HOSTING.md).
+
+[Registration screen](docs/screens/student-register.png) · [Mobile registration](docs/screens/student-register-phone.png)
 
 ![Student dashboard](docs/screens/dashboard.png)
 
@@ -62,7 +66,7 @@ With the server stopped or in another terminal, run `npx playwright install chro
 | Web client | React and TypeScript, Vite, self-hosted fonts, Lucide icons, a manifest and content-versioned service worker |
 | Local drafting | PDF.js, DOCX XML extraction using fflate, plain text and Markdown. English category classifier, sentence scoring, department and year patterns, and chrono-node date ranking run in the browser |
 | Reading | Audience filtering, full-text filtering, saved and read state, and a local question search using current notices and revision differences |
-| Hosted service | ChatGPT Sites dispatch, a Worker and one D1 database. University IDs separate memberships and notices. The server checks role, university and audience on each request |
+| Hosted service | ChatGPT Sites dispatch, a Worker, password login and one D1 database. University IDs separate memberships and notices. The server checks role, university and audience on each request |
 | Publishing | Validated writes append a version to a stable notice ID. Stale edits return HTTP 409 |
 | Persistence | Shared demo notices in `data/notices.sqlite`. Personal deadlines, reminders, settings, saved and read status in local storage. Set `NOTICEWISE_DATA` to use another data directory, or `PORT` to change the production port |
 

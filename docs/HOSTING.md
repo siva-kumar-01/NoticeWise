@@ -2,21 +2,30 @@
 
 [Open the hosted PWA](https://noticewise.endlesshazelnut.chatgpt.site/). Anyone can load the sign-in screen. Reading or publishing announcements requires an active membership assigned by a university administrator.
 
-## Register and enroll
+## Register and sign in
 
-1. The site owner signs in with the account configured in the managed `NOTICEWISE_OWNER_EMAIL` secret. Enter the first university's name and choose **Register university**. The owner becomes that university's faculty administrator.
-2. Open **Members**. Enter the member's ChatGPT account email and choose one role. For a student, select the department and year. Verify the address and affiliation before clicking **Add member**. NoticeWise sends no email.
-3. Share the public URL with the member. On first sign-in the server binds the enrollment to the verified Site identity. An already signed-in user can choose **Check access**. An account without enrollment sees instructions and cannot open a feed.
-4. Use **Members → Disable → Confirm** to revoke a member's access. Requests from disabled accounts are denied. The administrator can re-enable the same assignment. A disabled enrollment still reserves its email.
-5. To add another campus, the site owner selects **Members → Register another university** and enters its name and a separate faculty administrator's email. That administrator manages the new roster. Registering a campus gives the owner no access to that campus's roster or notices through the app.
+1. Open **Register**. Choose Student or Faculty. Enter your first and last names, select a university from the [Indian university directory](DIRECTORY.md) and provide your university email. Students also select a department and year.
+2. Choose a unique user ID of 4–32 characters and a separate NoticeWise password of 12–128 characters. Keep your university account password private.
+3. Your university administrator checks your identity and role. When you receive an activation code at your university address, enter it with your ID and password. A code lasts 24 hours. Pending applications expire after 14 days. If you closed the page, log in to return to the activation prompt.
+4. Later visits need only your user ID and password. Each account opens one dashboard. Use the account menu to sign out.
 
-![University membership management using fictional accounts](screens/enrollment.png)
+## Administrator setup
+
+1. Use **Sign in with ChatGPT** below the login form with the existing administrator account. The site owner's email stays in the managed secret store.
+2. On an existing campus, open **Members → Registration requests**. If prompted, select the matching university and verify its email domain, then click **Connect university**. This permanent one-to-one link preserves the original university ID, memberships and announcements. On a new installation the owner makes this selection during setup.
+3. To add another campus, the owner uses **Members → Register another university**. Choose the directory record, confirm the official email domain and enter the verified administrator's managed sign-in email. This gives that separate administrator access to the campus. The owner sees university names awaiting setup and has no in-app access to other campuses' rosters or notices.
+4. Choose **Review request**. Confirm the applicant's name, email, role and student cohort against university records. Choose **Issue code** only after verification. **Draft activation email** opens the mail app. Check the recipient and send the code to the displayed university address. There is no automatic email provider. Never post codes in notices. Reissuing invalidates the previous code. Reject invalid applications.
+5. Use **Refresh** to reload registration requests. Reopen Members to see newly activated members. **Disable → Confirm** revokes access and deletes password sessions. Re-enabling preserves the same enrollment. The legacy enrollment controls are for users signing in through managed accounts.
+
+![University membership management with test data](screens/enrollment.png)
 
 ## How access is enforced
 
-The hosted Worker relies on managed ChatGPT Sites dispatch to supply the authenticated user ID and email. Serve it only behind that dispatch. Never forward client identity headers through a generic proxy. The local Node server is an unauthenticated demonstration for loopback use only.
+The Worker runs exclusively behind ChatGPT Sites dispatch. Existing accounts and administrators use the managed identity headers. New student and faculty accounts authenticate through NoticeWise with a unique password. The server stores a salted scrypt digest, a one-way digest of the activation code, and digests of opaque session tokens. It rate-limits requests by login ID and, where available, client IP. Same-origin JSON is required for writes.
 
-The Worker resolves an active membership on each request. A stale page cannot send actions for a different membership. The browser cannot choose its university or role. Anonymous requests to protected endpoints receive HTTP 401. Unassigned accounts can read their own session status. Unauthorized roles and stale memberships receive HTTP 403.
+Sessions expire after 12 hours. The browser uses a Secure, HttpOnly, SameSite=Strict cookie. When the cookie probe fails, the active tab holds its token in memory and a reload requires login. Passwords, codes and tokens are excluded from web storage and service-worker caches. The application has no automatic password recovery. Use a separate browser profile on shared devices.
+
+The local Node server is a loopback-only unauthenticated demonstration. The Worker resolves an active membership on each request. A stale page cannot send actions for a different membership. The browser cannot choose its university or role. Anonymous requests to protected endpoints receive HTTP 401. Unassigned accounts can read their own session status. Unauthorized roles and stale memberships receive HTTP 403.
 
 | Assignment | Permitted access |
 | --- | --- |
@@ -41,4 +50,4 @@ Use Node.js 22.13 or newer. Run `npm ci`, `npm test`, `npm run build`, `npm run 
 1. Register a Site and configure the managed owner email secret. Use a separate Sites checkout.
 2. Keep the generated `.openai/hosting.json` with its own project ID, `"d1": "DB"` and `"r2": null` in that checkout. Omit the static directory. Keep deployment metadata and personal details out of the public repository.
 3. Set the Sites build script to `npm run build:site`. The builder produces `dist/server/index.js` and copies the deployment manifest and migrations. Preserve existing migrations and append schema changes in `drizzle/`.
-4. Publish through the Sites workflow. Check the three application tables, then enable public access if desired. Verify that an anonymous request gets the login page and HTTP 401 for session, roster and feed requests. Pushing the public GitHub branch does not deploy the Site.
+4. Publish through the Sites workflow. Check that all migrations applied and that campus profiles, accounts and sessions are available, then enable public access if desired. Verify that an anonymous request gets the login page and HTTP 401 for session, roster and feed requests. Pushing the public GitHub branch does not deploy the Site.

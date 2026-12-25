@@ -5,6 +5,7 @@ export function fixture(seed = true) {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec(readFileSync('drizzle/0000_notices.sql', 'utf8'))
   sqlite.exec(readFileSync('drizzle/0001_universities.sql', 'utf8'))
+  sqlite.exec(readFileSync('drizzle/0002_accounts.sql', 'utf8'))
   if (seed)
     sqlite.exec(`
     INSERT INTO universities VALUES ('north','North University'), ('south','South University');

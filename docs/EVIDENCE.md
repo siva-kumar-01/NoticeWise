@@ -88,6 +88,18 @@ The hosted browser scenario simulates identity headers on loopback and uses SQLi
 
 [Desktop sign-in](screens/public-login.png) · [Phone sign-in](screens/public-phone.png) · [University enrollment](screens/enrollment.png)
 
+## Student and faculty registration
+
+The next iteration adds public registration, campus review and user ID and password login. Codex implemented and tested the changes without delegated agents. The university selector uses the [documented directory snapshot](DIRECTORY.md). No credentials, activation codes or live rosters are in these screenshots.
+
+- `npm test` passed 23 cases. New cases include campus-domain mismatch, disallowed roles, invalid cohorts, duplicate addresses and IDs, administrator scope, activation, password checks, expiration, sign-out and throttling.
+- `npm run build:site` passed. The local and deployment builds produced identical Worker file digests.
+- `node node_modules/@playwright/test/cli.js test --reporter=list` passed seven scenarios. The new browser scenario uses separate fictional student and faculty accounts under the same university domain. It registers each role, obtains a one-time code through the admin UI, activates the account, signs out and returns to the right dashboard using just the ID and password.
+- The browser test initially matched both the activation heading and its description. Targeting the heading made the check unambiguous. Phone screenshots showed a truncated department selector, so the final layout gives it more space.
+- The local tests simulate managed identities and D1. They do not verify a live person's affiliation or send email. Administrator verification and sending the activation email remain manual. The application has no automatic password reset.
+
+[Desktop registration](screens/student-register.png) · [Phone registration](screens/student-register-phone.png) · [Login](screens/public-login.png)
+
 ## Release limits
 
 The ZIP needs Node.js 22.13+ and uses local SQLite. Its sample role selector emulates the publishing and reading experiences. The ZIP provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The [hosted PWA](https://noticewise.endlesshazelnut.chatgpt.site/) requires online sign-in and active enrollment to open a workspace.

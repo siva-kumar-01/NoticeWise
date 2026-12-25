@@ -3,6 +3,8 @@ import { validate, invalid } from '../server/validation.mjs'
 import { changed, matches } from '../src/domain.mjs'
 
 import { principal, register, manage } from './membership.mjs'
+import { authenticate, accountSession, checkCookie, requests } from './accounts.mjs'
+import { publicDirectory } from './directory.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -11,7 +13,11 @@ const privateHeaders = {
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 }
-const json = (data, status = 200) => Response.json(data, { status, headers: privateHeaders })
+const json = (data, status = 200, cookie) =>
+  Response.json(data, {
+    status,
+    headers: cookie ? { ...privateHeaders, 'Set-Cookie': cookie } : privateHeaders,
+  })
 async function body(request, url) {
   if (
     request.headers.get('origin') !== url.origin ||
@@ -104,7 +110,18 @@ export async function handle(request, env, assets = {}) {
   try {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) {
-      const user = await principal(request, env)
+      if (url.pathname === '/api/directory' && request.method === 'GET') {
+        const profiles = (await env.DB.prepare('SELECT code,domain FROM campus_profiles').all()).results
+        const configured = new Map(profiles.map((p) => [p.code, p.domain]))
+        return json(publicDirectory.map((u) => ({ ...u, domain: configured.get(u.code) || u.domain })))
+      }
+      const auth = /^\/api\/auth\/(register|login|logout)$/.exec(url.pathname)
+      if (auth) {
+        if (request.method !== 'POST') invalid('Method not allowed.', 405)
+        const result = await authenticate(request, env, auth[1], await body(request, url))
+        return json(result.data, auth[1] === 'register' ? 201 : 200, result.cookie)
+      }
+      const user = (await accountSession(request, env.DB)) || (await principal(request, env))
       if (url.pathname === '/api/session' && request.method === 'GET') return json(user)
       if (url.pathname === '/api/universities' && request.method === 'POST' && user.role === 'setup')
         return json(await register(env, user, await body(request, url)), 201)
@@ -112,6 +129,12 @@ export async function handle(request, env, assets = {}) {
         invalid('Sign in again.', 403)
       if (url.pathname === '/api/universities' && request.method === 'POST')
         return json(await register(env, user, await body(request, url)), 201)
+      if (url.pathname === '/api/faculty/requests') {
+        if (request.method === 'GET') return json(await requests(env.DB, user))
+        if (request.method === 'POST')
+          return json(await requests(env.DB, user, await body(request, url)))
+        invalid('Method not allowed.', 405)
+      }
       if (url.pathname === '/api/faculty/members') {
         if (request.method === 'GET') return json(await manage(env, user))
         if (request.method === 'POST') return json(await manage(env, user, await body(request, url)))
@@ -132,7 +155,14 @@ export async function handle(request, env, assets = {}) {
       request.method === 'HEAD' ? null : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
     return new Response(bytes, { headers: { ...privateHeaders, 'Content-Type': mime } })
   } catch (error) {
-    if (error.status >= 400 && error.status < 500) return json({ error: error.message }, error.status)
+    if (error.status >= 400 && error.status < 500)
+      return json(
+        { error: error.message },
+        error.status,
+        error.status === 401 && new URL(request.url).pathname === '/api/session'
+          ? checkCookie
+          : undefined,
+      )
     return json({ error: 'NoticeWise is unavailable. Please try again.' }, 500)
   }
 }

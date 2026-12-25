@@ -34,6 +34,7 @@ for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) 
 const result = await build({
   configFile: false,
   publicDir: false,
+  ssr: { noExternal: ['@noble/hashes'] },
   build: { ssr: 'hosted/worker.mjs', write: false, minify: false },
 })
 const worker = result[0]?.output?.[0]?.code || result.output[0].code

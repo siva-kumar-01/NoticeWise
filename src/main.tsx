@@ -46,6 +46,7 @@ import {
 } from './model'
 import { Modal, Empty, DeadlineItem, NoticeCard, AskForm, Assistant, Detail } from './ui'
 import { Welcome, Members, scope, type Session } from './access'
+import { authHeaders, logout } from './auth'
 import { Editor, Settings } from './editor'
 import './style.css'
 import './responsive.css'
@@ -87,6 +88,7 @@ function PrivateWorkspace() {
       try {
         const response = await fetch('/api/session', {
           cache: 'no-store',
+          headers: authHeaders(),
           redirect: 'error',
           signal: AbortSignal.timeout(10000),
         })
@@ -123,13 +125,20 @@ function PrivateWorkspace() {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) void verify()
     }
+    const signedIn = () => {
+      active = true
+      setStatus('loading')
+      void verify()
+    }
     void verify()
+    window.addEventListener('signed-in', signedIn)
     window.addEventListener('online', resume)
     window.addEventListener('pageshow', restore)
     window.addEventListener('session-ended', end)
     document.addEventListener('visibilitychange', resume)
     return () => {
       active = false
+      window.removeEventListener('signed-in', signedIn)
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', restore)
       window.removeEventListener('session-ended', end)
@@ -593,15 +602,21 @@ function App({ account }: { account?: Session }) {
                     {faculty ? 'Switch to student' : 'Switch to faculty'}
                   </button>
                 )}
-                {account && (
-                  <a
-                    className="btn outline"
-                    target="_top"
-                    href="/signout-with-chatgpt?return_to=%2F"
-                    onClick={() => window.dispatchEvent(new Event('session-ended'))}
-                  >
+                {account?.login ? (
+                  <button className="btn outline" onClick={() => void logout()}>
                     Sign out
-                  </a>
+                  </button>
+                ) : (
+                  account && (
+                    <a
+                      className="btn outline"
+                      target="_top"
+                      href="/signout-with-chatgpt?return_to=%2F"
+                      onClick={() => window.dispatchEvent(new Event('session-ended'))}
+                    >
+                      Sign out
+                    </a>
+                  )
                 )}
               </div>
             )}

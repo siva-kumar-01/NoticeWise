@@ -193,3 +193,275 @@
     flex-wrap: wrap;
   }
 }
+.welcome {
+  margin: auto;
+}
+.welcomeContent {
+  grid-template-columns: 1.13fr 1fr;
+}
+.accessCard:has(.credentials) {
+  padding: clamp(24px, 3.3vw, 54px);
+  gap: 21px;
+}
+.authTabs,
+.chooseRole {
+  display: flex;
+  gap: 6px;
+}
+.authTabs {
+  padding: 4px;
+  border-radius: 12px;
+  background: #eff4f3;
+}
+.authTabs button,
+.chooseRole button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  border-radius: 9px;
+  color: #53635e;
+  font-size: 15px;
+  font-weight: 620;
+}
+.authTabs button[aria-pressed='true'] {
+  background: white;
+  color: var(--deep);
+  box-shadow: 0 1px 5px #1336201c;
+}
+.chooseRole button {
+  border: 1px solid #d4dfdc;
+}
+.chooseRole button[aria-pressed='true'] {
+  border-color: var(--green);
+  background: #ebfaf4;
+  color: var(--deep);
+}
+.chooseRole svg,
+.pwField svg,
+.campusPick svg {
+  width: 19px;
+  height: 19px;
+}
+.authTitle p {
+  margin-top: 4px;
+}
+.authTitle h2 {
+  font-size: clamp(25px, 2.15vw, 34px);
+  letter-spacing: -0.04em;
+}
+.accessCard .credentials {
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.credentials label,
+.campusPick label {
+  font-size: 14px;
+}
+.credentials label input:not([type='checkbox']),
+.pickerField input,
+.credentials select {
+  font-size: 16px;
+  min-height: 45px;
+}
+.pwField,
+.pickerField,
+.campusPick {
+  position: relative;
+  min-width: 0;
+}
+.pickerField input {
+  min-width: 0;
+  width: 100%;
+  background: white;
+  border: 1px solid #d6dfe4;
+  border-radius: 8px;
+  padding: 10px 38px 10px 12px;
+  color: #263846;
+}
+.campusPick label {
+  margin-bottom: 6px;
+}
+.credentials .pwField label input:not([type='checkbox']) {
+  padding-right: 44px;
+}
+.pwField button,
+.pickerField svg {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  height: 45px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.pickerField svg {
+  padding: 12px;
+  pointer-events: none;
+}
+.campusResults {
+  position: absolute;
+  z-index: 20;
+  width: 100%;
+  background: white;
+  top: 100%;
+  max-height: 220px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 9px 28px #0d453426;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 5px;
+}
+.campusResults button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.campusResults button:hover,
+.campusResults button[data-focus='true'] {
+  background: #e8f7ef;
+  color: var(--deep);
+}
+.campusResults small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: #556b66;
+}
+.authFoot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  text-align: center;
+  color: #52635f;
+}
+.authHint {
+  display: flex;
+  gap: 10px;
+  color: #52625f;
+  line-height: 1.5;
+}
+.authHint svg {
+  flex-shrink: 0;
+  width: 18px;
+}
+.legacy {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: #65746f;
+  font-size: 13px;
+}
+.review {
+  padding: 16px;
+  background: #f4faf8;
+  border-radius: 13px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.review p {
+  color: #4a625c;
+  margin: 4px 0 8px;
+}
+.review .actions {
+  flex-wrap: wrap;
+}
+.activation {
+  padding: 12px;
+  background: white;
+  border-radius: 9px;
+}
+.activation .code {
+  display: block;
+  letter-spacing: 0.06em;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.welcomeContent:has(.chooseRole) .welcomeStory {
+  background-image: linear-gradient(#e2f9ef 22%, #d3f9e3 50%, transparent 74%), url(/campus.webp);
+  background-size:
+    auto,
+    auto min(53%, 520px);
+}
+@media (min-width: 801px) and (max-width: 1070px) {
+  .welcomeContent {
+    grid-template-columns: 1fr 1.2fr;
+  }
+  .welcomeStory {
+    padding: 32px;
+  }
+  .authTitle p {
+    font-size: 15px;
+  }
+}
+@media (max-width: 800px) {
+  .welcomeContent:has(.credentials) .welcomeStory {
+    min-height: 0;
+    padding: 24px 24px 110px;
+    background-size:
+      auto,
+      auto 128px;
+    background-image: linear-gradient(#e2f9ef 25%, #d3f9e3 52%, transparent 75%), url(/campus.webp);
+  }
+  .welcomeContent:has(.credentials) .welcomeStory p {
+    display: none;
+  }
+  .welcomeContent:has(.chooseRole) .welcomeStory {
+    display: none;
+  }
+  .welcomeContent:has(.credentials) h1 {
+    font-size: 27px;
+  }
+  .accessCard:has(.credentials) {
+    padding: 22px;
+    gap: 17px;
+  }
+  .credentials .fieldGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@media (max-width: 365px) {
+  .accessCard:has(.credentials) {
+    padding: 17px;
+  }
+  .credentials .fieldGrid {
+    grid-template-columns: 1fr;
+  }
+  .chooseRole button {
+    gap: 5px;
+  }
+}
+.campusSelection {
+  display: none;
+}
+.credentials .fieldGrid:has(select) {
+  grid-template-columns: minmax(0, 1fr) 31%;
+}
+@media (max-width: 384px) {
+  .credentials .fieldGrid:has(select) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .campusSelection {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+    color: var(--deep);
+  }
+}

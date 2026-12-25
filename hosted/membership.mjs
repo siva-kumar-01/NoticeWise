@@ -1,5 +1,6 @@
 import { departments, years } from '../src/domain.mjs'
 import { invalid } from '../server/validation.mjs'
+import { university, profileInsert, matchesDomain } from './directory.mjs'
 
 function identity(request, env) {
   const headers = request.headers
@@ -54,7 +55,7 @@ export async function principal(request, env) {
     year: member.year,
   }
 }
-function emailField(value) {
+export function emailField(value) {
   if (
     typeof value !== 'string' ||
     value.length > 254 ||
@@ -78,8 +79,12 @@ function constraint(error) {
 }
 export async function register(env, user, data) {
   if (!user.operator || !['setup', 'faculty'].includes(user.role)) invalid('Access denied.', 403)
-  const name = typeof data?.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : ''
-  if (name.length < 2 || name.length > 100) invalid('Enter a university name of 2 to 100 characters.')
+  const name = data?.code
+    ? university(data.code).name
+    : typeof data?.name === 'string'
+      ? data.name.trim().replace(/\s+/g, ' ')
+      : ''
+  if (name.length < 2 || name.length > 260) invalid('Enter a university name.')
   const email = user.role === 'setup' ? user.email : emailField(data.email)
   if (user.role === 'faculty' && email === user.email)
     invalid('Choose a different university administrator.')
@@ -88,6 +93,7 @@ export async function register(env, user, data) {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO universities (id,name) VALUES (?,?)').bind(id, name),
       insert(env.DB, id, email, 'faculty', 1),
+      ...(data.code ? [profileInsert(env.DB, id, data)] : []),
     ])
   } catch (e) {
     constraint(e)
@@ -99,6 +105,17 @@ export async function manage(env, user, data) {
   const db = env.DB
   if (data?.action === 'add') {
     const email = emailField(data.email)
+    const campus = await db
+      .prepare('SELECT domain FROM campus_profiles WHERE university_id=?')
+      .bind(user.universityId)
+      .first()
+    if (campus && !matchesDomain(email, campus.domain))
+      invalid('Use the university email domain @' + campus.domain + '.')
+    const request = await db
+      .prepare('SELECT id FROM accounts WHERE email=? AND membership IS NULL')
+      .bind(email)
+      .first()
+    if (request) invalid('Use Registration requests to review pending accounts.', 409)
     if (email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase()) invalid('This address is reserved.')
     if (!['faculty', 'student'].includes(data.role)) invalid('Choose one role.')
     const student = data.role === 'student'
@@ -118,10 +135,21 @@ export async function manage(env, user, data) {
       constraint(e)
     }
   } else if (data?.action === 'disable' || data?.action === 'enable') {
-    const result = await db
+    const update = db
       .prepare('UPDATE memberships SET active=? WHERE university_id=? AND id=? AND admin=0')
       .bind(data.action === 'enable' ? 1 : 0, user.universityId, String(data.id))
-      .run()
+    const [result] = await db.batch([
+      update,
+      ...(data.action === 'disable'
+        ? [
+            db
+              .prepare(
+                'DELETE FROM login_sessions WHERE account_id IN (SELECT a.id FROM accounts a JOIN memberships m ON m.id=a.membership WHERE m.university_id=? AND m.id=? AND m.admin=0)',
+              )
+              .bind(user.universityId, String(data.id)),
+          ]
+        : []),
+    ])
     if (result.meta.changes !== 1) invalid('Membership not found.', 404)
   } else if (data !== undefined) invalid('Unknown membership action.')
   const { results } = await db
