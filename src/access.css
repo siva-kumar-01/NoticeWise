@@ -1,0 +1,195 @@
+.welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 1320px;
+  padding: 0 5%;
+  min-height: 100dvh;
+}
+.welcome header,
+.welcome footer,
+.safe,
+.welcome footer span,
+.accessNote,
+.campusLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.welcome header {
+  justify-content: space-between;
+  min-height: 95px;
+}
+.welcome .brand {
+  padding: 0;
+}
+.safe,
+.welcome footer,
+.accessNote {
+  color: #556b66;
+  font-size: 14px;
+}
+.welcomeContent {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  min-height: clamp(490px, 68vh, 720px);
+  border-radius: 25px;
+  border: 1px solid #e0eae5;
+  background: white;
+  overflow: hidden;
+  box-shadow: 0 15px 58px #16392908;
+}
+.welcomeStory {
+  background:
+    linear-gradient(#e2f9ef 22%, #d3f9e3 42%, transparent 73%),
+    url(/campus.webp) 69% bottom / auto 61% no-repeat,
+    #d7f9e6;
+  padding: clamp(28px, 5vw, 75px);
+  color: #153c34;
+}
+.welcomeStory h1 {
+  font-size: clamp(32px, 3.55vw, 56px);
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+}
+.welcomeStory em {
+  font-style: normal;
+  color: #008562;
+}
+.welcomeStory p {
+  max-width: 430px;
+  font-size: clamp(16px, 1.33vw, 20px);
+  margin: 18px 0 0;
+  line-height: 1.6;
+}
+.accessCard {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  padding: clamp(26px, 4vw, 68px);
+  gap: 18px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.accessCard p {
+  font-size: 16px;
+  color: #536070;
+  line-height: 1.6;
+}
+.accessCard h2 {
+  font-size: clamp(23px, 2vw, 34px);
+}
+.accessCard .primary {
+  font-size: 16px;
+  min-height: 48px;
+}
+.accessCard .link {
+  align-self: center;
+  font-size: 14px;
+}
+.entryIcon {
+  padding: 14px;
+  align-self: start;
+  color: var(--green);
+  background: #e7f7f0;
+  border-radius: 16px;
+}
+.entryIcon svg {
+  width: 28px;
+  height: 28px;
+}
+.welcome footer {
+  justify-content: center;
+  gap: clamp(16px, 4vw, 65px);
+  min-height: 94px;
+}
+.welcome footer svg,
+.safe svg,
+.accessNote svg,
+.campusLabel svg {
+  color: var(--green);
+  width: 20px;
+  height: 20px;
+}
+.accessNote {
+  margin-top: 8px;
+  align-items: flex-start;
+}
+.campusLabel {
+  margin: 0 8% 4px;
+  padding: 10px 12px;
+  background: #f1f9f6;
+  border-radius: 9px;
+  color: var(--deep);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.memberList {
+  max-height: 32vh;
+  overflow: auto;
+}
+.member {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.universitySetup summary {
+  cursor: pointer;
+  color: var(--deep);
+  font-weight: 600;
+}
+.universitySetup p {
+  margin: 12px 0;
+}
+@media (max-width: 800px) {
+  .welcome {
+    padding: 0 18px;
+    justify-content: flex-start;
+  }
+  .welcomeContent {
+    display: flex;
+    flex-direction: column;
+    min-height: auto;
+  }
+  .welcomeStory {
+    min-height: 316px;
+    padding: 25px 25px 154px;
+    background-image: linear-gradient(#e2f9ef 22%, #d3f9e3 53%, transparent 71%), url(/campus.webp);
+    background-size:
+      auto,
+      auto 50%;
+  }
+  .welcomeStory p {
+    max-width: 330px;
+    font-size: 15px;
+    margin-top: 12px;
+  }
+  .welcome header {
+    min-height: 76px;
+  }
+  .welcome .safe,
+  .welcome footer {
+    display: none;
+  }
+  .accessCard {
+    padding: 25px;
+    width: 100%;
+    gap: 14px;
+  }
+  .entryIcon {
+    display: none;
+  }
+  .welcomeContent {
+    margin-bottom: 22px;
+  }
+}
+@media (max-width: 440px) {
+  .accessCard {
+    padding: 22px;
+  }
+  .member .actions {
+    flex-wrap: wrap;
+  }
+}

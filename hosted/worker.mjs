@@ -1,7 +1,8 @@
 // Deploy only behind Sites' authenticated dispatch. Never expose a direct Worker URL.
 import { validate, invalid } from '../server/validation.mjs'
-import { changed } from '../src/domain.mjs'
+import { changed, matches } from '../src/domain.mjs'
 
+import { principal, register, manage } from './membership.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -11,25 +12,6 @@ const privateHeaders = {
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 }
 const json = (data, status = 200) => Response.json(data, { status, headers: privateHeaders })
-function principal(request, env) {
-  const headers = request.headers
-  const id = headers.get('oai-authenticated-user-id')?.trim()
-  const email = headers.get('oai-authenticated-user-email')?.trim().toLowerCase()
-  if (!id || !email) invalid('Sign in to NoticeWise.', 401)
-  if (!env.NOTICEWISE_OWNER_EMAIL || email !== env.NOTICEWISE_OWNER_EMAIL.trim().toLowerCase())
-    invalid('This workspace is private.', 403)
-  let name = ''
-  const fullName = headers.get('oai-authenticated-user-full-name')
-  if (fullName && headers.get('oai-authenticated-user-full-name-encoding') === 'percent-encoded-utf-8') {
-    try {
-      name = decodeURIComponent(fullName)
-        .trim()
-        .replace(/[\x00-\x1f]/g, '')
-        .slice(0, 70)
-    } catch {}
-  }
-  return { id, name: name || email.split('@')[0].slice(0, 70) || 'Owner', role: 'owner' }
-}
 async function body(request, url) {
   if (
     request.headers.get('origin') !== url.origin ||
@@ -59,18 +41,33 @@ async function body(request, url) {
     invalid('Invalid JSON.')
   }
 }
-async function list(db, owner) {
-  const { results } = await db
-    .prepare('SELECT content FROM notice_versions WHERE owner_id=? ORDER BY notice_id, version DESC')
-    .bind(owner)
-    .all()
+async function list(db, user) {
+  const faculty = user.role === 'faculty'
+  const statement = faculty
+    ? db
+        .prepare(
+          `SELECT content FROM notice_versions
+  WHERE owner_id=? AND (university_id=? OR (university_id IS NULL AND ?=1))
+  ORDER BY notice_id,version DESC`,
+        )
+        .bind(user.id, user.universityId, user.operator ? 1 : 0)
+    : db
+        .prepare(
+          'SELECT content FROM notice_versions WHERE university_id=? ORDER BY notice_id,version DESC',
+        )
+        .bind(user.universityId)
+  const { results } = await statement.all()
   const latest = new Map()
   for (const row of results) {
     const n = JSON.parse(row.content)
-    if (latest.has(n.id)) latest.get(n.id).history.push(n)
-    else latest.set(n.id, { ...n, history: [] })
+    if (latest.has(n.id)) {
+      if (faculty || matches(n, user)) latest.get(n.id).history.push(n)
+    } else latest.set(n.id, { ...n, history: [] })
   }
-  return [...latest.values()].sort((a, b) => b.created.localeCompare(a.created))
+  // A retargeted notice must disappear completely, including its older revisions.
+  return [...latest.values()]
+    .filter((n) => faculty || matches(n, user))
+    .sort((a, b) => b.created.localeCompare(a.created))
 }
 async function publish(db, user, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('A notice is required.')
@@ -81,9 +78,9 @@ async function publish(db, user, input) {
   if (input.id != null) {
     const prior = await db
       .prepare(
-        'SELECT content FROM notice_versions WHERE owner_id=? AND notice_id=? ORDER BY version DESC LIMIT 1',
+        'SELECT content FROM notice_versions WHERE owner_id=? AND notice_id=? AND (university_id=? OR (university_id IS NULL AND ?=1)) ORDER BY version DESC LIMIT 1',
       )
-      .bind(user.id, id)
+      .bind(user.id, id, user.universityId, user.operator ? 1 : 0)
       .first()
     if (!prior) invalid('Notice not found.', 404)
     const previous = JSON.parse(prior.content)
@@ -96,9 +93,9 @@ async function publish(db, user, input) {
   // The composite primary key makes two simultaneous revisions mutually exclusive.
   const result = await db
     .prepare(
-      'INSERT INTO notice_versions (owner_id,notice_id,version,content) VALUES (?,?,?,?) ON CONFLICT (owner_id,notice_id,version) DO NOTHING',
+      'INSERT INTO notice_versions (owner_id,notice_id,version,content,university_id) VALUES (?,?,?,?,?) ON CONFLICT (owner_id,notice_id,version) DO NOTHING',
     )
-    .bind(user.id, id, version, JSON.stringify(current))
+    .bind(user.id, id, version, JSON.stringify(current), user.universityId)
     .run()
   if (result.meta.changes !== 1) invalid('This version was already published. Reopen the notice.', 409)
   return current
@@ -106,10 +103,23 @@ async function publish(db, user, input) {
 export async function handle(request, env, assets = {}) {
   try {
     const url = new URL(request.url)
-    const user = principal(request, env)
-    if (url.pathname === '/api/session' && request.method === 'GET') return json(user)
-    if (url.pathname === '/api/notices') {
-      if (request.method === 'GET') return json(await list(env.DB, user.id))
+    if (url.pathname.startsWith('/api/')) {
+      const user = await principal(request, env)
+      if (url.pathname === '/api/session' && request.method === 'GET') return json(user)
+      if (url.pathname === '/api/universities' && request.method === 'POST' && user.role === 'setup')
+        return json(await register(env, user, await body(request, url)), 201)
+      if (!user.membership || request.headers.get('x-noticewise-membership') !== user.membership)
+        invalid('Sign in again.', 403)
+      if (url.pathname === '/api/universities' && request.method === 'POST')
+        return json(await register(env, user, await body(request, url)), 201)
+      if (url.pathname === '/api/faculty/members') {
+        if (request.method === 'GET') return json(await manage(env, user))
+        if (request.method === 'POST') return json(await manage(env, user, await body(request, url)))
+        invalid('Method not allowed.', 405)
+      }
+      if (url.pathname !== '/api/' + user.role + '/notices') invalid('Access denied.', 403)
+      if (request.method === 'GET') return json(await list(env.DB, user))
+      if (user.role !== 'faculty') invalid('Students cannot publish or revise notices.', 403)
       if (request.method === 'POST')
         return json(await publish(env.DB, user, await body(request, url)), 201)
       invalid('Method not allowed.', 405)

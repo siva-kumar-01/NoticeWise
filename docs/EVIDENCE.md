@@ -71,6 +71,23 @@ Commit 1ac6f3f added the private authenticated Worker, D1 migration and producti
 
 After adding authentication, 16 Node tests and six browser scenarios passed locally. The production scenario used a simulated trusted identity and SQLite adapter. It verified publication and reload, sign-out navigation, session expiry and exclusion of API responses from the offline cache. Sites confirmed a successful deployment, an owner-only policy and the live notice_versions table. No real user sessions or account details are included in this report.
 
-## Local release boundary
+## University access and public sign-in
 
-The ZIP needs Node.js 22.13+ and uses local SQLite. The role selector emulates the publishing and reading experiences. It provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The GitHub repository contains the source and CI workflow. The separate hosted PWA requires owner sign-in.
+The original owner preview has been replaced with managed sign-in and one assigned university and role per account. The site owner sets up the first university. Each university's faculty administrator enrolls members. D1 keeps the memberships and the announcement history for all universities in a shared database. The Worker resolves university access before reading or changing data.
+
+| Check | Observed result |
+| --- | --- |
+| `npm test` | 20 passed, including the two-university and role separation cases |
+| `npm run build:site` | Generated the authenticated Worker. Its file digest matched the deployment build |
+| `node node_modules/@playwright/test/cli.js test --reporter=list` | Six passed, including the hosted enrollment and publishing scenario |
+| `npm run release` and `npm run test:release` | Packaged the loopback demo, extracted it and served its assets and API without installed dependencies |
+
+The two-university test assigns students the same department and year at two fictional universities. Each student sees only their campus's notices and permitted revisions. A faculty administrator cannot edit another university's notice, list its members or disable its students. Separate cases check that students cannot publish, faculty cannot read the student feed and browser preferences cannot switch an account's role.
+
+The hosted browser scenario simulates identity headers on loopback and uses SQLite in place of D1. It covers sign-in navigation, an unassigned account, first campus setup, member enrollment, publication, a student session in the same browser and expiry. It checks that notice text stays out of local storage and API responses stay out of the offline cache. This exercise uses fictional identities and does not sign into real accounts.
+
+[Desktop sign-in](screens/public-login.png) · [Phone sign-in](screens/public-phone.png) · [University enrollment](screens/enrollment.png)
+
+## Release limits
+
+The ZIP needs Node.js 22.13+ and uses local SQLite. Its sample role selector emulates the publishing and reading experiences. The ZIP provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The [hosted PWA](https://noticewise.endlesshazelnut.chatgpt.site/) requires online sign-in and active enrollment to open a workspace.

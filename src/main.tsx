@@ -9,6 +9,8 @@ import {
   Settings2,
   Settings as Gear,
   ArrowLeftRight,
+  University,
+  Users,
   Search,
   Bell,
   ChevronDown,
@@ -43,6 +45,7 @@ import {
   selectAccount,
 } from './model'
 import { Modal, Empty, DeadlineItem, NoticeCard, AskForm, Assistant, Detail } from './ui'
+import { Welcome, Members, scope, type Session } from './access'
 import { Editor, Settings } from './editor'
 import './style.css'
 import './responsive.css'
@@ -70,19 +73,14 @@ const isUnread = (n: Notice, states: States) => (states[n.id]?.read ?? 0) < n.ve
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>
 }
-interface Owner {
-  id: string
-  role: 'owner'
-  name: string
-}
 function PrivateWorkspace() {
-  const [owner, setOwner] = useState<Owner>()
-  const [status, setStatus] = useState<'loading' | 'denied' | 'offline' | 'expired'>('loading')
+  const [account, setAccount] = useState<Session>()
+  const [status, setStatus] = useState<'loading' | 'login' | 'denied' | 'offline' | 'expired'>('loading')
   useEffect(() => {
     let active = true
     const end = () => {
       active = false
-      setOwner(undefined)
+      setAccount(undefined)
       setStatus('expired')
     }
     const verify = async () => {
@@ -95,20 +93,27 @@ function PrivateWorkspace() {
         if (!active) return
         if (response.status === 403) {
           setStatus('denied')
-          setOwner(undefined)
+          setAccount(undefined)
           return
         }
-        if (response.status === 401) return end()
+        if (response.status === 401) {
+          setAccount(undefined)
+          setStatus('login')
+          return
+        }
         if (!response.ok) throw Error()
         const user = await response.json()
         if (!active) return
-        if (!user.id || user.role !== 'owner' || !user.name) return end()
-        selectAccount(user.id)
-        setOwner(user)
+        if (!user.id || !['student', 'faculty', 'setup', 'unassigned'].includes(user.role) || !user.name)
+          return end()
+        if (user.role === 'student' && (!user.department || !user.year)) return end()
+        if (user.membership)
+          selectAccount([user.universityId, user.role, user.membership, user.id].join(':'))
+        setAccount(user)
       } catch {
         if (active) {
           setStatus('offline')
-          setOwner(undefined)
+          setAccount(undefined)
         }
       }
     }
@@ -131,63 +136,25 @@ function PrivateWorkspace() {
       document.removeEventListener('visibilitychange', resume)
     }
   }, [])
-  if (owner) return <App key={owner.id} owner={owner} />
-  return (
-    <main className="gate">
-      <section className="card">
-        <div className="brand">
-          <img src="/mark.svg" alt="" />
-          <span>
-            Notice<span>Wise</span>
-          </span>
-        </div>
-        <h1>
-          {status === 'loading'
-            ? 'Checking your account…'
-            : status === 'denied'
-              ? 'Private workspace'
-              : status === 'expired'
-                ? 'Sign in to continue'
-                : 'Reconnect to NoticeWise'}
-        </h1>
-        <p>
-          {status === 'loading'
-            ? 'Verifying access to your private workspace.'
-            : status === 'denied'
-              ? 'Only the owner can open this workspace. Sign in with the account used to deploy NoticeWise.'
-              : status === 'expired'
-                ? 'Your session ended. Sign in again to view your notices.'
-                : 'An online connection is required to verify this private workspace.'}
-        </p>
-        {status === 'offline' && (
-          <button className="btn primary" onClick={() => location.reload()}>
-            Retry
-          </button>
-        )}
-        {status === 'denied' ? (
-          <a className="btn primary" href="/signout-with-chatgpt?return_to=%2F" target="_top">
-            Switch account
-          </a>
-        ) : (
-          status !== 'loading' && (
-            <a className="btn primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">
-              Sign in with ChatGPT
-            </a>
-          )
-        )}
-      </section>
-    </main>
-  )
+  if (account?.membership && account.universityId && ['student', 'faculty'].includes(account.role))
+    return <App key={JSON.stringify(account)} account={account} />
+  return <Welcome account={account} status={status} />
 }
-function App({ owner }: { owner?: Owner }) {
+function App({ account }: { account?: Session }) {
+  // The unauthenticated loopback demo is the only build with a role selector.
+  const [demoFaculty, setDemoFaculty] = useState(() => !hosted && load<boolean>('faculty', false))
+  const faculty = hosted ? account?.role === 'faculty' : demoFaculty
   const [notices, setNotices] = useState<Notice[]>(() => load('notices', []))
-  const [personal, setPersonal] = useState<Notice[]>(() => load('personal', []))
-  const [states, setStates] = useState<States>(() => load('states', {}))
+  const [personal, setPersonal] = useState<Notice[]>(() =>
+    hosted && faculty ? [] : load('personal', []),
+  )
+  const [states, setStates] = useState<States>(() => (hosted && faculty ? {} : load('states', {})))
   const [profile, setProfile] = useState<Profile>(() => ({
     ...load('profile', initialProfile),
-    ...(owner ? { name: owner.name } : {}),
+    ...(account
+      ? { name: account.name, department: account.department || '', year: account.year || '' }
+      : {}),
   }))
-  const [faculty, setFaculty] = useState<boolean>(() => load('faculty', !!owner))
   const [page, setPage] = useState('Dashboard')
   const [tab, setTab] = useState('All')
   const [category, setCategory] = useState('All')
@@ -214,9 +181,10 @@ function App({ owner }: { owner?: Owner }) {
   const refresh = useCallback(async () => {
     const number = ++request.current
     try {
-      const response = await fetch('/api/notices', {
+      const response = await fetch(hosted ? '/api/' + account?.role + '/notices' : '/api/notices', {
         cache: 'no-store',
         redirect: 'manual',
+        headers: scope(account?.membership),
         signal: AbortSignal.timeout(9000),
       })
       if (hosted && ([401, 403].includes(response.status) || response.type === 'opaqueredirect')) {
@@ -235,7 +203,7 @@ function App({ owner }: { owner?: Owner }) {
       setLoading(false)
       setNow(Date.now())
     }
-  }, [])
+  }, [account?.role, account?.membership])
   useEffect(() => {
     refresh()
     const timer = setInterval(refresh, 20000)
@@ -257,8 +225,9 @@ function App({ owner }: { owner?: Owner }) {
     }
   }, [refresh])
   useEffect(() => {
+    if (hosted && faculty) return
     if (!save('states', states)) toast('Browser storage is full. Changes may not be saved.')
-  }, [states, toast])
+  }, [states, toast, faculty])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -309,7 +278,11 @@ function App({ owner }: { owner?: Owner }) {
     pending.forEach((n) => {
       changes[n.id] = { ...states[n.id], alerted: n.due }
       if (profile.system && 'Notification' in window && Notification.permission === 'granted') {
-        const options = { body: 'Due ' + full(n.due), tag: n.id, icon: '/icon-192.png' }
+        const options = {
+          body: 'Due ' + full(n.due),
+          tag: [account?.membership, n.id].join(':'),
+          icon: '/icon-192.png',
+        }
         if (navigator.serviceWorker?.controller)
           navigator.serviceWorker.ready
             .then((worker) => worker.showNotification(n.title, options))
@@ -338,9 +311,10 @@ function App({ owner }: { owner?: Owner }) {
     setDrawer(false)
     window.scrollTo(0, 0)
   }
-  function switchRole() {
+  function switchDemoRole() {
+    if (hosted) return
     save('faculty', !faculty)
-    setFaculty(!faculty)
+    setDemoFaculty(!faculty)
     navigate('Dashboard')
     toast(faculty ? 'Student view' : 'Faculty view')
   }
@@ -432,14 +406,8 @@ function App({ owner }: { owner?: Owner }) {
               (deadlineTab === 'Completed' ? isDone(n, states) : !isDone(n, states) && dueAt(n) <= now),
           )
           .sort((a, b) => dueAt(b) - dueAt(a))
-  const name = owner?.name || (faculty ? 'Dr. Priya Nair' : profile.name)
-  const role = owner
-    ? faculty
-      ? 'Owner · Faculty'
-      : 'Student preview'
-    : faculty
-      ? 'Faculty'
-      : 'Student'
+  const name = account?.name || (faculty ? 'Dr. Priya Nair' : profile.name)
+  const role = faculty ? 'Faculty' : 'Student'
   const anyFilter = category !== 'All' || sort !== 'Latest first'
   const close = () => setPopup('')
   const openSettings = () => {
@@ -458,6 +426,12 @@ function App({ owner }: { owner?: Owner }) {
         </button>
       </div>
       <div className="navScroll">
+        {account && (
+          <div className="campusLabel">
+            <University />
+            {account.university}
+          </div>
+        )}
         <nav aria-label="Main">
           {(faculty ? facultySections : studentSections).map((label) => {
             const Icon = navIcons[label]
@@ -493,6 +467,17 @@ function App({ owner }: { owner?: Owner }) {
         </nav>
       </div>
       <nav className="bottomNav">
+        {account?.admin && faculty && (
+          <button
+            onClick={() => {
+              setDrawer(false)
+              setPopup('members')
+            }}
+          >
+            <Users />
+            Members
+          </button>
+        )}
         {install && (
           <button
             onClick={() => {
@@ -504,14 +489,18 @@ function App({ owner }: { owner?: Owner }) {
             Install app
           </button>
         )}
-        <button onClick={openSettings}>
-          <Gear />
-          Settings
-        </button>
-        <button onClick={switchRole} className="switchRole">
-          <ArrowLeftRight />
-          {owner && faculty ? 'Student preview' : faculty ? 'Switch to student' : 'Switch to faculty'}
-        </button>
+        {!faculty && (
+          <button onClick={openSettings}>
+            <Gear />
+            Settings
+          </button>
+        )}
+        {!hosted && (
+          <button onClick={switchDemoRole} className="switchRole">
+            <ArrowLeftRight />
+            {faculty ? 'Switch to student' : 'Switch to faculty'}
+          </button>
+        )}
       </nav>
     </>
   )
@@ -567,7 +556,7 @@ function App({ owner }: { owner?: Owner }) {
               aria-expanded={popup === 'account'}
               aria-label="Account menu"
             >
-              {owner ? (
+              {account ? (
                 <span className="avatar">
                   {name
                     .split(/\s+/)
@@ -590,20 +579,21 @@ function App({ owner }: { owner?: Owner }) {
             {popup === 'account' && (
               <div className="popover accountMenu">
                 <strong>{name}</strong>
+                {account && <p>{account.university}</p>}
                 <p>{faculty ? 'Faculty' : profile.department + ' · Year ' + profile.year}</p>
-                <button onClick={openSettings}>
-                  <UserRound />
-                  Student settings
-                </button>
-                <button onClick={switchRole}>
-                  <ArrowLeftRight />
-                  {owner && faculty
-                    ? 'Student preview'
-                    : faculty
-                      ? 'Switch to student'
-                      : 'Switch to faculty'}
-                </button>
-                {owner && (
+                {!faculty && (
+                  <button onClick={openSettings}>
+                    <UserRound />
+                    Student settings
+                  </button>
+                )}
+                {!hosted && (
+                  <button onClick={switchDemoRole}>
+                    <ArrowLeftRight />
+                    {faculty ? 'Switch to student' : 'Switch to faculty'}
+                  </button>
+                )}
+                {account && (
                   <a
                     className="btn outline"
                     target="_top"
@@ -635,7 +625,7 @@ function App({ owner }: { owner?: Owner }) {
                   {dayText()}
                 </div>
                 <h1>
-                  {greeting()}, {faculty && !owner ? 'Dr. Nair' : name.split(' ')[0]}!
+                  {greeting()}, {faculty && !account ? 'Dr. Nair' : name.split(' ')[0]}!
                 </h1>
                 {faculty ? (
                   <button onClick={() => edit()} className="btn primary">
@@ -891,13 +881,19 @@ function App({ owner }: { owner?: Owner }) {
           <Editor
             items={faculty ? notices : personal}
             personal={!faculty}
+            membership={account?.membership}
             existing={editing}
             profile={profile}
             published={published}
           />
         </Modal>
       )}
-      {popup === 'settings' && (
+      {faculty && account?.admin && popup === 'members' && (
+        <Modal title="University members" close={close} large>
+          <Members account={account} />
+        </Modal>
+      )}
+      {!faculty && popup === 'settings' && (
         <Modal title="Settings" close={close}>
           <Settings
             profile={profile}
@@ -910,7 +906,7 @@ function App({ owner }: { owner?: Owner }) {
           />
         </Modal>
       )}
-      {popup === 'notifications' && (
+      {!faculty && popup === 'notifications' && (
         <Modal title="Notifications" close={close}>
           <div className="dialogBody notifications">
             {alerts.length > 0 && (
@@ -950,7 +946,7 @@ function App({ owner }: { owner?: Owner }) {
           </div>
         </Modal>
       )}
-      {popup === 'ask' && (
+      {!faculty && popup === 'ask' && (
         <Modal title="Ask NoticeWise" close={close}>
           <Assistant initial={question} list={list} states={states} open={open} />
         </Modal>

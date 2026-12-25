@@ -20,6 +20,7 @@ import {
   hosted,
 } from './model'
 import { categories, departments, years, matches, audience, changed } from './domain.mjs'
+import { scope } from './access'
 import { readSource } from './import'
 import { LeadSelect } from './ui'
 import { related } from './intelligence.mjs'
@@ -80,7 +81,7 @@ export function Settings({ profile, submit }: { profile: Profile; submit: (profi
         if (p.name.trim()) submit({ ...p, name: p.name.trim() })
       }}
     >
-      <h3>{hosted ? 'Student preview' : 'Student profile'}</h3>
+      <h3>Student profile</h3>
       <label>
         Full name
         <input
@@ -91,9 +92,17 @@ export function Settings({ profile, submit }: { profile: Profile; submit: (profi
           required
         />
       </label>
-      <Fields value={p} update={(s) => set({ ...p, ...s })} />
+      {hosted ? (
+        <strong>
+          {p.department} · Year {p.year}
+        </strong>
+      ) : (
+        <Fields value={p} update={(s) => set({ ...p, ...s })} />
+      )}
       <p className="fine">
-        Your department and year determine which notices you receive on this device.
+        {hosted
+          ? 'Your department and year are assigned by your institution.'
+          : 'Your department and year determine which notices you receive on this device.'}
       </p>
       <h3>Deadline reminders</h3>
       <label>
@@ -122,12 +131,14 @@ export function Settings({ profile, submit }: { profile: Profile; submit: (profi
 }
 export function Editor({
   existing: original,
+  membership,
   profile,
   published,
   items,
   personal,
 }: {
   existing?: Notice
+  membership?: string
   profile: Profile
   published: (n: Notice) => void
   items: Notice[]
@@ -224,9 +235,9 @@ export function Editor({
     }
     try {
       const data = { ...form, id: existing?.id, version: existing?.version, history: undefined }
-      const response = await fetch('/api/notices', {
+      const response = await fetch(hosted ? '/api/faculty/notices' : '/api/notices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...scope(membership) },
         body: JSON.stringify(data),
       })
       if (hosted && [401, 403].includes(response.status)) {
@@ -498,9 +509,11 @@ export function Editor({
                 {audience(form)}
               </p>
               <div className="intro">
-                {matches(form, profile)
-                  ? profile.name + ' will see this notice.'
-                  : 'This notice is outside ' + profile.name + '’s current audience.'}
+                {hosted
+                  ? 'Only students in the selected audience will receive this notice.'
+                  : matches(form, profile)
+                    ? profile.name + ' will see this notice.'
+                    : 'This notice is outside ' + profile.name + '’s current audience.'}
               </div>
             </>
           )}
