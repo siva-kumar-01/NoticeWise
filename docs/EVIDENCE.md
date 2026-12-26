@@ -136,6 +136,21 @@ On 25 December 2026 Codex (GPT-6) removed external sign-in, preserved account an
 
 [Super admin sign-in](screens/super-login.png) · [Member login](screens/public-login.png) · [Mobile sign-in](screens/public-phone.png)
 
+## University registration follow-up · 26 December 2026
+
+The previous release failed 16 signup sequences across five same-name pairs and three nested-domain pairs. This release separates registration by AISHE code, reserves more specific domains before first signup and lets the super admin configure or correct email domains. Migration 0006 adds a table for new profiles. Earlier campus IDs, users and notices stay in place. The [directory notes](DIRECTORY.md) and [source links](DOMAIN-SOURCES.md) distinguish suggestions from confirmed email ownership.
+
+Local tests used Node 26.13.1, npm 12.2.3, temporary SQLite databases and fictional identities.
+
+- `npm ci` installed the locked dependencies in a fresh checkout. npm blocked the esbuild postinstall script. Type checking and both builds passed. `npm run dev` and `npm start` served the page and API on loopback.
+- `npm test` passed 36 tests. The directory suite mapped all 1,400 entries in both orders, rechecked subdomains and required one distinct internal university ID per code. The account tests covered both old and new profiles, shared-domain logins and corrections.
+- `npm run evaluate` passed 15 classification and five date examples. `npm run release` and `npm run test:release` passed with the extracted ZIP.
+- After `npm run build:site`, `npm run test:browser` passed nine tests, including mobile campus selection and super admin domain updates. An additional offline reload hid private data until an online membership check succeeded.
+- `node scripts/check-registration.mjs` exercised the built Worker against 16 pairs in both orders, covering 10 same-name pairs, three shared hosts and three nested domains. All 128 student and faculty registrations returned HTTP 201. Each sequence produced two distinct campuses. A separate 61-request check covered audience filters, reminders, revisions, deletion and session invalidation.
+- The tested Worker and the deployment bundle matched by SHA-256. Sites published version 7. No production accounts or notices were used for mutation tests. These tests cannot determine the actual mailbox policy at every university. Registration still accepts self-declared roles without email verification.
+
+[Mobile campus selection](screens/campus-picker.png) · [Super admin domain settings](screens/domain-settings.png)
+
 ## Release limits
 
 The ZIP needs Node.js 22.13+ and uses local SQLite. Its sample role selector emulates the publishing and reading experiences. The ZIP provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The [hosted PWA](https://noticewise.endlesshazelnut.chatgpt.site/) requires online sign-in and active enrollment to open a workspace.

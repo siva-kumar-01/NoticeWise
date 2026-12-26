@@ -1,10 +1,17 @@
 import { invalid } from '../server/validation.mjs'
 import { loginFields } from './accounts.mjs'
-import { university, profileInsert, shortName } from './directory.mjs'
+import {
+  university,
+  profileInsert,
+  profiles,
+  legacyUniversity,
+  campusName,
+  changeDomain,
+} from './directory.mjs'
 
 const select = `SELECT u.id,u.name,c.code,c.domain,m.id AS adminId,m.active,
   m.admin_revision AS revision,a.login
-  FROM universities u LEFT JOIN campus_profiles c ON c.university_id=u.id
+  FROM universities u LEFT JOIN ${profiles} c ON c.university_id=u.id
   LEFT JOIN memberships m ON m.university_id=u.id AND m.admin=1
   LEFT JOIN accounts a ON a.membership=m.id`
 
@@ -12,7 +19,8 @@ export async function manageAdmins(db, user, input) {
   if (user.role !== 'superadmin') invalid('Access denied.', 403)
   if (input === undefined) return (await db.prepare(select + ' ORDER BY u.name').all()).results
   const action = input?.action
-  if (!['save', 'disable', 'enable', 'delete'].includes(action)) invalid('Choose a valid action.')
+  if (!['save', 'disable', 'enable', 'delete', 'domain'].includes(action))
+    invalid('Choose a valid action.')
   const prior = input.id
     ? await db
         .prepare(select + ' WHERE u.id=?')
@@ -25,23 +33,34 @@ export async function manageAdmins(db, user, input) {
     (prior?.revision || '') !== (input.revision || '')
   )
     invalid('The administrator has changed. Refresh and try again.', 409)
-  if (action !== 'save' && !prior?.login) invalid('Choose an existing admin account.')
+  if (action === 'domain' && prior) return changeDomain(db, prior, input)
+  if (action !== 'save' && action !== 'domain' && !prior?.login)
+    invalid('Choose an existing admin account.')
   const id = prior?.id || crypto.randomUUID()
   const member = prior?.adminId || crypto.randomUUID()
   const revision = crypto.randomUUID()
   const queries = []
   const query = (sql, ...params) => queries.push(db.prepare(sql).bind(...params))
-  if (!prior?.code && action === 'save') {
+  if (!prior?.code && (action === 'save' || action === 'domain')) {
     const record = university(input.code)
-    if (!prior) {
-      const known = await db
-        .prepare('SELECT id FROM universities WHERE name=? OR name=?')
-        .bind(record.name, shortName(record.name))
-        .first()
-      if (known) invalid('Select the existing university in the list to manage its admin.', 409)
-      query('INSERT INTO universities(id,name) VALUES(?,?)', id, record.name)
+    const mapped = await db
+      .prepare('SELECT code FROM ' + profiles + ' WHERE code=?')
+      .bind(record.code)
+      .first()
+    if (mapped || (!prior && (await legacyUniversity(db, record))))
+      invalid('Select the existing university in the list to manage its admin.', 409)
+    if (!prior) query('INSERT INTO universities(id,name) VALUES(?,?)', id, campusName(record))
+    queries.push(await profileInsert(db, id, input))
+    if (action === 'domain') {
+      try {
+        await db.batch(queries)
+      } catch (e) {
+        if (/unique constraint/i.test(String(e)))
+          invalid('This campus or domain was already configured. Refresh and try again.', 409)
+        throw e
+      }
+      return { ok: true }
     }
-    queries.push(profileInsert(db, id, input))
   }
   if (prior?.code && input.code && prior.code !== input.code)
     invalid('Cannot move a university account.')

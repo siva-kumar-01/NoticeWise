@@ -40,9 +40,8 @@ function abbreviate(name: string) {
     .replace(/All India Institute of Medical Sciences/gi, 'AIIMS')
     .replace(/Birla Institute of Technology & Sciences?/gi, 'BITS')
 }
-let cached: Campus[] | undefined
 export function CampusPicker({ value, onChange }: { value?: Campus; onChange: (u?: Campus) => void }) {
-  const [list, setList] = useState<Campus[]>(cached || [])
+  const [list, setList] = useState<Campus[]>([])
   const [error, setError] = useState(false)
   const [query, setQuery] = useState(value?.name || '')
   const [open, setOpen] = useState(false)
@@ -51,12 +50,10 @@ export function CampusPicker({ value, onChange }: { value?: Campus; onChange: (u
     box = useId()
   const container = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (cached) return
     fetch('/api/directory', { cache: 'no-store' })
       .then(async (r) => {
         if (!r.ok) throw Error()
-        cached = (await r.json()) as Campus[]
-        setList(cached)
+        setList((await r.json()) as Campus[])
       })
       .catch(() => setError(true))
   }, [])
@@ -132,8 +129,8 @@ export function CampusPicker({ value, onChange }: { value?: Campus; onChange: (u
         {value ? <Check /> : <ChevronDown />}
       </div>
       {value && (
-        <div className="campusSelection">
-          {value.name} · {value.code}
+        <div className="campusSelection" role="status">
+          {value.state} · {value.code} {value.domain && '· @' + value.domain}
         </div>
       )}
       {open && (

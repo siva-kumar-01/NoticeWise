@@ -5,7 +5,7 @@ import { list, publish, removeNotice } from './notices.mjs'
 import { manage } from './membership.mjs'
 import { authenticate, accountSession, checkCookie, changeSuperPassword } from './accounts.mjs'
 import { manageAdmins } from './super.mjs'
-import { publicDirectory } from './directory.mjs'
+import { publicDirectory, profiles } from './directory.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -53,8 +53,8 @@ export async function handle(request, env, assets = {}) {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/directory' && request.method === 'GET') {
-        const profiles = (await env.DB.prepare('SELECT code,domain FROM campus_profiles').all()).results
-        const configured = new Map(profiles.map((p) => [p.code, p.domain]))
+        const links = (await env.DB.prepare('SELECT code,domain FROM ' + profiles).all()).results
+        const configured = new Map(links.map((p) => [p.code, p.domain]))
         return json(publicDirectory.map((u) => ({ ...u, domain: configured.get(u.code) || u.domain })))
       }
       const auth = /^\/api\/auth\/(register|login|admin-login|super-login|logout)$/.exec(url.pathname)
@@ -87,7 +87,7 @@ export async function handle(request, env, assets = {}) {
         return json(await removeNotice(env.DB, user, await body(request, url)))
       if (url.pathname === '/api/admin/settings' && user.admin && request.method === 'GET') {
         const campus = await env.DB.prepare(
-          'SELECT code,domain FROM campus_profiles WHERE university_id=?',
+          'SELECT code,domain FROM ' + profiles + ' WHERE university_id=?',
         )
           .bind(user.universityId)
           .first()

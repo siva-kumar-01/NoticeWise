@@ -1,6 +1,6 @@
 import { departments, years } from '../src/domain.mjs'
 import { invalid } from '../server/validation.mjs'
-import { emailField, matchesDomain } from './directory.mjs'
+import { emailField, checkCampusEmail, profiles } from './directory.mjs'
 import { loginFields } from './accounts.mjs'
 
 function constraint(error) {
@@ -37,12 +37,11 @@ async function changeMember(db, user, data, env) {
   const email = emailField(data.email)
   if (email === env.NOTICEWISE_OWNER_EMAIL?.trim().toLowerCase()) invalid('This address is reserved.')
   const campus = await db
-    .prepare('SELECT code,domain FROM campus_profiles WHERE university_id=?')
+    .prepare('SELECT code,domain FROM ' + profiles + ' WHERE university_id=?')
     .bind(user.universityId)
     .first()
   if (!campus) invalid('Connect the university directory before adding members.')
-  if (email !== member?.email && !matchesDomain(email, campus.domain))
-    invalid('Use the university email domain @' + campus.domain + '.')
+  if (email !== member?.email) await checkCampusEmail(db, campus, email)
   if (!['student', 'faculty'].includes(data.role)) invalid('Choose a valid role.')
   const student = data.role === 'student'
   if (student && (!departments.includes(data.department) || !years.includes(data.year)))

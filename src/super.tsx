@@ -14,7 +14,7 @@ interface Row {
   revision?: string
   active: number
 }
-type Action = 'save' | 'enable' | 'disable' | 'delete' | 'password'
+type Action = 'save' | 'enable' | 'disable' | 'delete' | 'password' | 'domain'
 type Task = { action: Action; row?: Row }
 
 export function SuperAdmin({ account }: { account: Session }) {
@@ -49,7 +49,7 @@ export function SuperAdmin({ account }: { account: Session }) {
   }, [])
   function open(action: Action, row?: Row) {
     setCampus(undefined)
-    setDomain('')
+    setDomain(action === 'domain' ? row?.domain || '' : '')
     setTask({ action, row })
     setMessage('')
     setError('')
@@ -59,15 +59,17 @@ export function SuperAdmin({ account }: { account: Session }) {
   const title =
     action === 'password'
       ? 'Change my login'
-      : action === 'save'
-        ? row?.login
-          ? 'Edit admin'
-          : 'Create admin'
-        : action === 'delete'
-          ? 'Delete admin'
-          : action === 'enable'
-            ? 'Enable admin'
-            : 'Disable admin'
+      : action === 'domain'
+        ? 'Set email domain'
+        : action === 'save'
+          ? row?.login
+            ? 'Edit admin'
+            : 'Create admin'
+          : action === 'delete'
+            ? 'Delete admin'
+            : action === 'enable'
+              ? 'Enable admin'
+              : 'Disable admin'
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy || !task) return
@@ -85,7 +87,7 @@ export function SuperAdmin({ account }: { account: Session }) {
         await logout()
         return
       }
-      if (action === 'save' && !row?.code && !campus)
+      if ((action === 'save' || action === 'domain') && !row?.code && !campus)
         throw Error('Choose a university from the directory.')
       await api('super/admins', account, {
         action,
@@ -95,21 +97,24 @@ export function SuperAdmin({ account }: { account: Session }) {
         login: data.login,
         password: data.password,
         code: row?.code || campus?.code,
+        previousDomain: row?.domain,
         domain,
       })
       setTask(undefined)
       setMessage(
         (row?.name || campus?.name) +
           ' · ' +
-          (action === 'save'
-            ? row?.login
-              ? 'Admin login updated.'
-              : 'Admin login created.'
-            : action === 'delete'
-              ? 'Admin login deleted.'
-              : action === 'disable'
-                ? 'Admin disabled.'
-                : 'Admin enabled.'),
+          (action === 'domain'
+            ? 'Registration domain updated.'
+            : action === 'save'
+              ? row?.login
+                ? 'Admin login updated.'
+                : 'Admin login created.'
+              : action === 'delete'
+                ? 'Admin login deleted.'
+                : action === 'disable'
+                  ? 'Admin disabled.'
+                  : 'Admin enabled.'),
       )
       setFilter('All')
       setQuery('')
@@ -142,10 +147,15 @@ export function SuperAdmin({ account }: { account: Session }) {
         </div>
         <h1>University admins</h1>
         <p>Create and manage one administrator login per university.</p>
-        <button className="btn primary" disabled={busy} onClick={() => open('save')}>
-          <Plus />
-          Create admin
-        </button>
+        <div className="actions">
+          <button className="btn primary" disabled={busy} onClick={() => open('save')}>
+            <Plus />
+            Create admin
+          </button>
+          <button className="btn outline" disabled={busy} onClick={() => open('domain')}>
+            Set email domain
+          </button>
+        </div>
       </section>
       <div className="superTools">
         <div className="memberFilters">
@@ -213,6 +223,16 @@ export function SuperAdmin({ account }: { account: Session }) {
               <div>
                 <h3>{u.name}</h3>
                 <p>{u.code ? u.code + ' · @' + u.domain : 'Connect a directory entry during setup'}</p>
+                {u.code && (
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => open('domain', u)}
+                  >
+                    Edit email domain
+                  </button>
+                )}
               </div>
             </div>
             <div className="campusLogin">
@@ -268,14 +288,16 @@ export function SuperAdmin({ account }: { account: Session }) {
                 </p>
               </div>
             )}
-            {action === 'save' && (
+            {(action === 'save' || action === 'domain') && (
               <>
                 {!row?.code && (
                   <>
                     <p className="fine">
                       {row
                         ? 'Select the matching university. This connects its existing members and notices.'
-                        : 'For an existing university, use Set up admin in its row.'}
+                        : action === 'domain'
+                          ? 'For an existing campus, choose Edit email domain in its row.'
+                          : 'For an existing university, use Set up admin in its row.'}
                     </p>
                     <CampusPicker
                       value={campus}
@@ -284,17 +306,30 @@ export function SuperAdmin({ account }: { account: Session }) {
                         setDomain(c?.domain || '')
                       }}
                     />
-                    <label>
-                      University email domain
-                      <input
-                        required
-                        value={domain}
-                        onChange={(e) => setDomain(e.target.value)}
-                        placeholder="university.ac.in"
-                      />
-                    </label>
                   </>
                 )}
+                {(!row?.code || action === 'domain') && (
+                  <label>
+                    University email domain
+                    <input
+                      required
+                      maxLength={253}
+                      value={domain}
+                      onChange={(e) => setDomain(e.target.value)}
+                      placeholder="university.ac.in"
+                    />
+                  </label>
+                )}
+                {action === 'domain' && (
+                  <p className="fine">
+                    Confirm the official student and faculty email domain before saving. Changes apply to
+                    future registrations. Existing accounts and notices stay with this university.
+                  </p>
+                )}
+              </>
+            )}
+            {action === 'save' && (
+              <>
                 <label>
                   Admin user ID
                   <input

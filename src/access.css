@@ -425,7 +425,10 @@
   }
 }
 .campusSelection {
-  display: none;
+  margin-top: 6px;
+  font-size: 0.875rem;
+  color: var(--deep);
+  overflow-wrap: anywhere;
 }
 .credentials .fieldGrid:has(select) {
   grid-template-columns: minmax(0, 1fr) 31%;
@@ -433,14 +436,6 @@
 @media (max-width: 384px) {
   .credentials .fieldGrid:has(select) {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 800px) {
-  .campusSelection {
-    display: block;
-    margin-top: 5px;
-    font-size: 13px;
-    color: var(--deep);
   }
 }
 .adminShortcuts {
@@ -682,6 +677,10 @@ main.superPage {
   font-size: 13px;
   color: #546579;
   margin-top: 4px;
+}
+.campusInfo .link {
+  font-size: 0.875rem;
+  margin-top: 6px;
 }
 .campusList .actions {
   justify-content: flex-end;

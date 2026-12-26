@@ -31,6 +31,37 @@ const student = {
   year: '3',
 }
 const teacher = { ...student, role: 'faculty', login: 'prof.jain', email: 'jain@iitm.ac.in' }
+test('students on a shared email domain stay in separate campuses after domain edits', async (t) => {
+  const { call } = setup(t, false)
+  const first = { ...student, code: 'U-1187', email: 'first@nfsu.ac.in' }
+  const second = { ...student, code: 'U-0593', email: 'second@nfsu.ac.in', login: 'second.test' }
+  const signIn = async (member) => {
+    const r = await call('auth/login', member)
+    assert.equal(r.status, 200)
+    const session = { 'x-noticewise-session': (await r.json()).token }
+    return (await call('session', null, session)).json()
+  }
+  for (const data of [first, second]) assert.equal((await call('auth/register', data)).status, 201)
+  const a = await signIn(first),
+    b = await signIn(second)
+  assert.ok(a.universityId)
+  assert.ok(b.universityId)
+  assert.notEqual(a.universityId, b.universityId)
+  const h = await createOwner(call)
+  const rows = await (await call('super/admins', null, h)).json()
+  const row = rows.find((r) => r.code === first.code)
+  const patch = { ...row, action: 'domain', previousDomain: row.domain, domain: 'campus.example.test' }
+  assert.equal((await call('super/admins', patch, h)).status, 200)
+  assert.equal((await signIn(first)).membership, a.membership)
+  assert.equal((await signIn(second)).membership, b.membership)
+  const next = { ...first, login: 'next.test', email: 'third@nfsu.ac.in' }
+  assert.equal((await call('auth/register', next)).status, 400)
+  assert.equal(
+    (await call('auth/register', { ...next, email: 'third@campus.example.test' })).status,
+    201,
+  )
+  assert.equal((await signIn(next)).universityId, a.universityId)
+})
 test('campus selection, email domain and role are validated before accepting a registration', async (t) => {
   const { call } = setup(t, false)
   const rows = await (await call('directory')).json()

@@ -2,7 +2,7 @@ import { scrypt } from '@noble/hashes/scrypt.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { invalid } from '../server/validation.mjs'
 import { departments, years } from '../src/domain.mjs'
-import { campusFor, emailField } from './directory.mjs'
+import { campusFor, emailField, profiles } from './directory.mjs'
 
 const day = 86400000
 function equalBytes(left, right) {
@@ -66,7 +66,7 @@ export async function accountSession(request, db) {
   if (!/^[a-f0-9]{64}$/.test(token)) invalid('Sign in again.', 401)
   const row = await db
     .prepare(
-      'SELECT m.*,a.first_name AS given,a.last_name AS surname,a.login,u.name AS university FROM login_sessions s JOIN accounts a ON a.id=s.account_id JOIN memberships m ON m.id=a.membership JOIN universities u ON u.id=m.university_id JOIN campus_profiles c ON c.university_id=u.id AND c.code=a.code WHERE s.digest=? AND s.expires>? AND m.active=1 AND m.role=a.role AND m.email=a.email',
+      `SELECT m.*,a.first_name AS given,a.last_name AS surname,a.login,u.name AS university FROM login_sessions s JOIN accounts a ON a.id=s.account_id JOIN memberships m ON m.id=a.membership JOIN universities u ON u.id=m.university_id JOIN ${profiles} c ON c.university_id=u.id AND c.code=a.code WHERE s.digest=? AND s.expires>? AND m.active=1 AND m.role=a.role AND m.email=a.email`,
     )
     .bind(await hash(token), Date.now())
     .first()
@@ -232,7 +232,7 @@ export async function authenticate(request, env, action, input) {
   const token = random(32)
   const insert = await db
     .prepare(
-      'INSERT INTO login_sessions(digest,account_id,expires) SELECT ?,a.id,? FROM accounts a JOIN memberships m ON m.id=a.membership JOIN campus_profiles c ON c.university_id=m.university_id WHERE a.id=? AND m.active=1 AND m.admin=? AND a.salt=? AND a.login=? AND a.code=c.code AND m.role=a.role AND m.email=a.email',
+      `INSERT INTO login_sessions(digest,account_id,expires) SELECT ?,a.id,? FROM accounts a JOIN memberships m ON m.id=a.membership JOIN ${profiles} c ON c.university_id=m.university_id WHERE a.id=? AND m.active=1 AND m.admin=? AND a.salt=? AND a.login=? AND a.code=c.code AND m.role=a.role AND m.email=a.email`,
     )
     .bind(
       await hash(token),
