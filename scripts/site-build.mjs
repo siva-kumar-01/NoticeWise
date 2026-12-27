@@ -34,7 +34,7 @@ for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) 
 const result = await build({
   configFile: false,
   publicDir: false,
-  ssr: { noExternal: ['@noble/hashes'] },
+  ssr: { noExternal: ['@noble/hashes', '@block65/webcrypto-web-push', 'uint8array-extras'] },
   build: { ssr: 'hosted/worker.mjs', write: false, minify: false },
 })
 const worker = result[0]?.output?.[0]?.code || result.output[0].code
@@ -45,7 +45,7 @@ writeFileSync(
   worker +
     '\nconst assets=' +
     JSON.stringify(assets) +
-    ';\nexport default {fetch(request,env){return handle(request,env,assets)}}\n',
+    ';\nexport default {fetch(request,env,ctx){return handle(request,env,assets,ctx)}}\n',
 )
 if (configured) {
   const config = JSON.parse(readFileSync('.openai/hosting.json', 'utf8'))

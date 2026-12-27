@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { DevicePush } from './push'
 import {
   LayoutDashboard,
   Megaphone,
@@ -459,6 +460,16 @@ function App({ account }: { account?: Session }) {
           )
           .sort((a, b) => dueAt(b) - dueAt(a))
   const name = account?.name || (faculty ? 'Dr. Priya Nair' : profile.name)
+  const initials = account
+    ? name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p[0])
+        .join('')
+        .toUpperCase()
+    : faculty
+      ? 'PN'
+      : ''
   const role = admin ? 'Admin' : faculty ? 'Faculty' : 'Student'
   const anyFilter = category !== 'All' || sort !== 'Latest first'
   const close = () => setPopup('')
@@ -624,25 +635,17 @@ function App({ account }: { account?: Session }) {
               className="account"
               onClick={() => setPopup(popup === 'account' ? '' : 'account')}
               aria-expanded={popup === 'account'}
-              aria-label="Account menu"
+              aria-label={`${initials} ${name} ${role} · Account menu`}
             >
-              {account ? (
-                <span className="avatar">
-                  {name
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((p) => p[0])
-                    .join('')
-                    .toUpperCase()}
+              {initials ? (
+                <span className="avatar" aria-hidden="true">
+                  {initials}
                 </span>
-              ) : faculty ? (
-                <span className="avatar">PN</span>
               ) : (
                 <img src="/aarav.webp" alt="" />
-              )}
+              )}{' '}
               <span className="who">
-                <b>{name}</b>
-                <span>{role}</span>
+                <b>{name}</b> <span>{role}</span>
               </span>
               <ChevronDown />
             </button>
@@ -1012,6 +1015,7 @@ function App({ account }: { account?: Session }) {
       {bell && popup === 'notifications' && (
         <Modal title="Notifications" close={close}>
           <div className="dialogBody notifications">
+            {hosted && account && <DevicePush account={account} />}
             {alerts.length > 0 && (
               <>
                 <h3>Due soon</h3>
@@ -1065,6 +1069,18 @@ function App({ account }: { account?: Session }) {
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(hosted ? <PrivateWorkspace /> : <App />)
+const Tour = lazy(() => import('./tour'))
+const demo = new URLSearchParams(location.search).get('demo') === '1'
+createRoot(document.getElementById('root')!).render(
+  demo ? (
+    <Suspense fallback={<p role="status">Opening the interactive demo…</p>}>
+      <Tour />
+    </Suspense>
+  ) : hosted ? (
+    <PrivateWorkspace />
+  ) : (
+    <App />
+  ),
+)
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Offline shell unavailable.'))

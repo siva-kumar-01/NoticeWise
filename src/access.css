@@ -23,6 +23,25 @@
 .welcome .brand {
   padding: 0;
 }
+.tourLink {
+  color: #005d49;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  min-height: 44px;
+  border-radius: 24px;
+  border: 1px solid #88bfac;
+  background: white;
+  font-weight: 650;
+}
+.tourLink:hover {
+  background: #e0f7ed;
+}
+@media (max-width: 360px) {
+  .tourLink {
+    padding: 0 10px;
+  }
+}
 .safe,
 .welcome footer,
 .accessNote {
@@ -768,4 +787,21 @@ main.superPage {
   .authTabs {
     grid-template-columns: 1fr 1fr;
   }
+}
+.devicePush {
+  border: 1px solid #cbdfd7;
+  background: #f1faf6;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.devicePush p,
+.devicePush [role='status']:not(:empty) {
+  font-size: 14px;
+  color: #354e48;
+  margin: 8px 0;
+}
+.devicePush .btn {
+  min-height: 44px;
+  white-space: normal;
 }

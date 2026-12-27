@@ -19,7 +19,7 @@
   font-synthesis: none;
   color: #16232e;
   background: #f7f9fa;
-  --green: #008565;
+  --green: #007657;
   --deep: #006f56;
   --line: #e3e8eb;
   --text: #536070;
@@ -70,7 +70,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 .drop:focus-within {
-  outline: 3px solid #29b29275;
+  outline: 3px solid #007657;
   outline-offset: 2px;
 }
 a {
@@ -305,7 +305,7 @@ nav button.active svg {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.105em;
-  color: #84909f;
+  color: #5c6878;
   padding: 0 11px 11px;
 }
 .cats button {
@@ -435,7 +435,7 @@ kbd {
   background: white;
   border-radius: 5px;
   border: 1px solid var(--line);
-  color: #7a8594;
+  color: #5c6878;
 }
 .bell {
   position: relative;

@@ -49,6 +49,7 @@ function readCookie(req, key) {
     ?.slice(key.length + 1)
 }
 const sessionToken = (req) => req.headers.get('X-NoticeWise-Session') || readCookie(req, cookieName)
+export const sessionDigest = (req) => hash(sessionToken(req))
 
 export async function accountSession(request, db) {
   const token = sessionToken(request)

@@ -1,0 +1,222 @@
+.tour {
+  width: min(1060px, 92%);
+  margin: auto;
+  padding-bottom: 40px;
+  color: #172f33;
+  font-size: 16px;
+}
+.tour header,
+.tourTop,
+.tour header a,
+.tour strong,
+.tourEnd,
+.tourResult,
+.tour li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tour header,
+.tourTop {
+  justify-content: space-between;
+}
+.tour header {
+  min-height: 89px;
+}
+.tour .brand {
+  padding: 0;
+}
+.tour header a {
+  font-size: 14px;
+  color: var(--deep);
+  font-weight: 650;
+  min-height: 44px;
+}
+.tourBoard {
+  display: grid;
+  grid-template-columns: 39% minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #d9e5e3;
+  border-radius: 26px;
+  background: white;
+  box-shadow: 0 18px 45px #143d3510;
+}
+.tourBoard > aside {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  padding: clamp(28px, 3.4vw, 48px);
+  background:
+    linear-gradient(#dff8ee 67%, #dff8ee00 88%),
+    url('/campus.webp') 76% bottom / auto 38% no-repeat,
+    #dff8ee;
+  color: #153c34;
+}
+.tourKicker,
+.tourTop {
+  font-size: 14px;
+  font-weight: 700;
+  color: #006048;
+}
+.tour h1 {
+  font:
+    800 clamp(35px, 3.4vw, 44px)/1.14 Jakarta,
+    sans-serif;
+  letter-spacing: -0.045em;
+  margin: 16px 0;
+}
+.tour p {
+  font-size: 16px;
+  line-height: 1.58;
+  color: #3e5556;
+}
+.tour ol {
+  list-style: none;
+  padding: 0;
+  margin: 28px 0 120px;
+}
+.tour li {
+  font-size: 14px;
+  margin: 12px 0;
+  font-weight: 530;
+}
+.tour li[aria-current] {
+  font-weight: 750;
+}
+.tour li span {
+  display: grid;
+  place-items: center;
+  min-width: 27px;
+  height: 27px;
+  border: 1px solid #89bcae;
+  border-radius: 50%;
+}
+.tour li[aria-current] span {
+  background: var(--deep);
+  color: #fff;
+  border-color: var(--deep);
+}
+.tourScene {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  padding: clamp(30px, 4.1vw, 61px);
+  min-height: 640px;
+  min-width: 0;
+}
+.tourMeter {
+  height: 5px;
+  background: #e9efed;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.tourMeter span {
+  background: #00815f;
+  display: block;
+  height: 100%;
+}
+.tour h2 {
+  letter-spacing: -0.035em;
+  font-size: clamp(24px, 2.35vw, 32px);
+  line-height: 1.25;
+  outline: none;
+}
+.tourPaper {
+  border: 1px solid #dce4e6;
+  padding: 21px;
+  border-radius: 15px;
+  background: #fbfcfd;
+  display: grid;
+  gap: 10px;
+}
+.tourPaper p {
+  white-space: pre-line;
+}
+.tour svg {
+  flex-shrink: 0;
+}
+.tourSelect {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(72px, 1fr);
+  gap: 12px;
+}
+.tour label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tour select {
+  padding: 10px 9px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #9eb5ae;
+  border-radius: 9px;
+  background: white;
+  min-height: 44px;
+}
+.tour .tourResult {
+  background: #ecfaf4;
+  color: #115f4c;
+  padding: 13px 16px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.tourEnd {
+  margin-top: auto;
+  justify-content: flex-end;
+}
+.tourEnd .btn {
+  font-size: 15px;
+  min-height: 46px;
+}
+.tour small {
+  font-size: 14px;
+  color: #536070;
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .tour {
+    width: min(94%, 560px);
+  }
+  .tour header {
+    min-height: 73px;
+  }
+  .tourBoard {
+    display: block;
+    border-radius: 20px;
+  }
+  .tourBoard > aside {
+    padding: 16px 20px;
+    background:
+      linear-gradient(90deg, #e2faef 22%, #e2faef20),
+      url('/campus.webp') right 68% / 70% auto no-repeat,
+      #e2faef;
+  }
+  .tour aside h1,
+  .tour aside p,
+  .tour ol {
+    display: none;
+  }
+  .tourScene {
+    padding: 22px 18px;
+    gap: 14px;
+    min-height: 510px;
+  }
+  .tourPaper {
+    padding: 16px;
+  }
+  .tour small {
+    text-align: left;
+  }
+  .tour p {
+    font-size: 15px;
+  }
+  .tour header a {
+    gap: 6px;
+  }
+  .tour .brand {
+    font-size: 20px;
+  }
+}

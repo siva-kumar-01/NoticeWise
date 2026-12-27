@@ -6,6 +6,7 @@ import { manage } from './membership.mjs'
 import { authenticate, accountSession, checkCookie, changeSuperPassword } from './accounts.mjs'
 import { manageAdmins } from './super.mjs'
 import { publicDirectory, profiles } from './directory.mjs'
+import { subscription, sendUpdates } from './push.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -48,7 +49,7 @@ async function body(request, url) {
     invalid('Invalid JSON.')
   }
 }
-export async function handle(request, env, assets = {}) {
+export async function handle(request, env, assets = {}, ctx) {
   try {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) {
@@ -83,6 +84,16 @@ export async function handle(request, env, assets = {}) {
       }
       if (!user.membership || request.headers.get('x-noticewise-membership') !== user.membership)
         invalid('Sign in again.', 403)
+      if (url.pathname === '/api/push' && ['GET', 'POST'].includes(request.method)) {
+        return json(
+          await subscription(
+            request,
+            env,
+            user,
+            request.method === 'GET' ? undefined : await body(request, url),
+          ),
+        )
+      }
       if (url.pathname === '/api/admin/delete-notice' && request.method === 'POST')
         return json(await removeNotice(env.DB, user, await body(request, url)))
       if (url.pathname === '/api/admin/settings' && user.admin && request.method === 'GET') {
@@ -101,8 +112,15 @@ export async function handle(request, env, assets = {}) {
       if (url.pathname !== '/api/' + user.role + '/notices') invalid('Access denied.', 403)
       if (request.method === 'GET') return json(await list(env.DB, user))
       if (user.role !== 'faculty') invalid('Students cannot publish or revise notices.', 403)
-      if (request.method === 'POST')
-        return json(await publish(env.DB, user, await body(request, url)), 201)
+      if (request.method === 'POST') {
+        const saved = await publish(env.DB, user, await body(request, url))
+        const pending = sendUpdates(env, user, saved, url.origin).catch(() =>
+          console.warn('Push dispatch unavailable'),
+        )
+        if (ctx?.waitUntil) ctx.waitUntil(pending)
+        else await pending
+        return json(saved, 201)
+      }
       invalid('Method not allowed.', 405)
     }
     if (!['GET', 'HEAD'].includes(request.method)) invalid('Method not allowed.', 405)

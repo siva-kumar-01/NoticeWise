@@ -50,10 +50,9 @@ export function Welcome({ status }: { status: string }) {
     <main className="welcome">
       <header>
         <Brand />
-        <span className="safe">
-          <ShieldCheck />
-          University access
-        </span>
+        <a className="tourLink" href="/?demo=1">
+          Try the demo
+        </a>
       </header>
       <div className="welcomeContent">
         <section className="welcomeStory">

@@ -1,49 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { createServer } from 'node:http'
-import { once } from 'node:events'
-import { fixture, temporary } from './fixture.mjs'
-import { existsSync } from 'node:fs'
-
-async function withWorker(page, run, seed = false) {
-  test.skip(!existsSync('.tmp/site-build/server/index.js'), 'Run npm run build:site first')
-  const { default: worker } = await import('../.tmp/site-build/server/index.js')
-  const { env, headers, student, close } = fixture(seed)
-  delete headers['x-noticewise-membership']
-  delete student['x-noticewise-membership']
-  delete student['x-noticewise-session']
-  student['oai-authenticated-user-email'] = 'student@iitm.ac.in'
-  student['oai-authenticated-user-id'] = 'local-student'
-  let identity = {}
-  const server = createServer(async (req, res) => {
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
-    const body = chunks.length ? Buffer.concat(chunks) : undefined
-    const request = new Request('http://127.0.0.1:' + server.address().port + req.url, {
-      method: req.method,
-      headers: { ...req.headers, ...identity },
-      body,
-    })
-    const response = await worker.fetch(request, env)
-    res.writeHead(response.status, Object.fromEntries(response.headers))
-    res.end(Buffer.from(await response.arrayBuffer()))
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  try {
-    await page.goto('http://127.0.0.1:' + server.address().port + '/')
-    await run({
-      headers,
-      student,
-      setIdentity: (value) => {
-        identity = value
-      },
-    })
-  } finally {
-    server.closeAllConnections()
-    server.close()
-    close()
-  }
-}
+import { temporary } from './fixture.mjs'
+import { withWorker } from './harness.mjs'
 
 test('faculty and student sessions stay separate on the same device', async ({ page }) => {
   await withWorker(
