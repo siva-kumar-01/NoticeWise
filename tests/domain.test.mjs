@@ -100,3 +100,9 @@ test('assistant scopes results to notices passed in', () => {
   assert.equal(answer('circuit', list, {}).items.length, 0)
   s.close()
 })
+test('a trailing historical date cannot displace the new cutoff', () => {
+  const result = analyze('Send portfolios until 28 May 2028, extended from 10 May 2028.')
+  assert.equal(new Date(result.fields.due).getDate(), 28)
+  assert.equal(result.dates.length, 2)
+  assert.equal(analyze('The deadline was moved from 1 May 2028. Replacement pending.').fields.due, '')
+})

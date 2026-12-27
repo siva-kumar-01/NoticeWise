@@ -5,12 +5,18 @@ export function analyze(text, now = new Date()) {
   const dates = parsed
     .flatMap((r, index) => {
       if (!r.start.isCertain('day') && !r.start.isCertain('weekday')) return []
-      const context = text.slice(Math.max(0, r.index - 74), r.index)
+      if (/^now$/i.test(r.text)) return []
+      const context = text.slice(Math.max(0, r.index - 160), r.index)
       const revision =
-        /\b(revised|rescheduled|extended|extension|new deadline|moved|postponed)\b[^.!\n]{0,50}$/i.test(
+        /\b(revised|rescheduled|extended|extension|new deadline|moved|postponed)\b[^.!\n]{0,140}$/i.test(
           context,
         )
-      const action = /\b(due|deadline|submit|by|before|closes|last date)\b[^.!\n]{0,38}$/i.test(context)
+      const action = /\b(due|deadline|submit|by|before|until|closes|last date)\b[^.!\n]{0,38}$/i.test(
+        context,
+      )
+      const superseded = /\b(?:extended|changed|revised|moved|postponed|rescheduled)\s+from\s*$/i.test(
+        context,
+      )
       const header = /(?:^|\n)\s*(?:date|dated|issued|published)\s*(?:on)?\s*:?\s*$/i.test(context)
       const rank = revision ? 4 : action ? 2 : header ? 0 : 1
       const next = parsed[index + 1]
@@ -33,7 +39,7 @@ export function analyze(text, now = new Date()) {
         return {
           iso: date.toISOString(),
           text: r.text,
-          rank: rank + (pos && rank >= 2 ? 1 : 0),
+          rank: superseded && !pos ? 0 : rank + (pos && rank >= 2 ? 1 : 0),
           assumed,
         }
       })
