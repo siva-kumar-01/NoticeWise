@@ -16,12 +16,15 @@ jobs:
       - run: npm run evaluate
       - run: npm run evaluate:field
       - run: npm run release
-      - run: npm run build:site
+      - id: hosted_build
+        run: npm run build:site
       - run: node tests/campus-smoke.mjs
       - run: npm run test:release
-      - run: npx playwright install --with-deps chromium
+      - id: browser_install
+        run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - run: npm run audit:ui
+      - if: ${{ !cancelled() && steps.hosted_build.outcome == 'success' && steps.browser_install.outcome == 'success' }}
+        run: npm run audit:ui
       - uses: actions/upload-artifact@v4
         with:
           name: NoticeWise

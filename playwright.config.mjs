@@ -7,6 +7,7 @@ const channel =
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.mjs',
+  reporter: process.env.GITHUB_ACTIONS ? [['list'], ['github']] : 'list',
   workers: 1,
   timeout: 45000,
   use: {
