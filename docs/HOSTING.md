@@ -59,6 +59,14 @@ The local Node server is a loopback-only unauthenticated demonstration. The Work
 - Both the latest notice and each returned revision must match the recipient’s assigned audience. Retargeting a notice away from a cohort removes the entire notice from its feed. Only admins can revise another publisher’s notice. The server assigns the publisher, validates same-origin JSON, and rejects conflicting versions.
 - Responses use private, no-store headers. The service worker caches built assets only. Hosted launches require an online check. The app rechecks access when the tab regains focus and removes the feed on session expiry. Account-scoped preferences, personal deadlines and completion marks remain on the device until cleared. Use separate browser profiles on shared computers.
 
+## Background alerts
+
+Students and faculty can open **Notifications → Enable background alerts** on a supported browser and allow notifications. Reopen the panel to turn alerts off. A new session requires a fresh opt-in. The [service worker](../scripts/worker.js) shows generic text for publications and revisions, including published reminders. The user opens NoticeWise to read the content. Scheduled deadline warnings run in the active app. Export a calendar alarm when you need an independent timer.
+
+For a separate deployment, generate a unique P-256 VAPID key pair in a trusted environment. Put its private EC JWK as a single JSON string in the hosted secret `NOTICEWISE_VAPID_JWK`. Retain it across deploys. Never put it in source, logs or a client environment file. The Worker returns the uncompressed public point to signed-in subscribers. Omitting the secret disables push without blocking publication. Apply [migration 0007](../drizzle/0007_push.sql) before enabling subscriptions.
+
+The [sender](../hosted/push.mjs) accepts HTTPS endpoints for supported browser relays, rejects redirects, encrypts the event type and limits the time to live to five minutes or the remaining session. Each endpoint has one session binding. Sign-out, administrative revocation and invalid endpoints remove bindings. Expiry prevents future sends. Already queued alerts can arrive late. Only the session and membership checks grant access to content. Treat stored endpoints as private. Delivery is best effort with no durable retry queue. For large campuses, measure Worker subrequest limits and add a queue before scaling fan-out.
+
 ## Build and verify
 
 Use Node.js 22.13 or newer. Run `npm ci`, `npm test`, `npm run build`, `npm run build:site` and `npm run test:browser`. The hosted test loads the generated Worker using a loopback HTTP harness, fictional identities and a SQLite adapter for D1. Without a Sites manifest the Worker build writes to `.tmp/site-build` so the local release stays available.

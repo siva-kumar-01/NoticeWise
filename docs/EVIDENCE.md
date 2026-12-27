@@ -1,6 +1,10 @@
 # NoticeWise · Codex evidence pack
 
-**Release 1.0.0**  ·  Local Windows verification on 25 December 2026
+**[Contest update and reproducible scorecard](CONTEST.md)** · [Interactive demo](https://noticewise.endlesshazelnut.chatgpt.site/?demo=1) · [Video and captions](media/TRANSCRIPT.md) · [Architecture](ARCHITECTURE.md)
+
+The contest update records the paired Codex effort trial, held-out examples, first-run misses and fixes, browser audits, push delivery checks and release tests. The entries below describe earlier builds in chronological order. Model and delegation notes apply to the indicated stage.
+
+## Original local release · 25 December 2026
 
 A changed submission deadline can leave a student tracking an obsolete task. This build uses one ID per announcement, an immutable history and a completion state tied to the current due date. A later due date reopens the task and allows a new reminder. A spelling correction makes the notice unread again without reopening a completed task.
 
@@ -15,7 +19,7 @@ A changed submission deadline can leave a student tracking an obsolete task. Thi
 | Revision and personal workflows | 7f0eb70 added similar-title matching, student-only imports, version comparisons and rescheduling checks | `tests/app.spec.mjs` |
 | Evaluation and release | 223ae19 added date-range handling, repeatable evaluation, HTTP and restart checks, packaging and CI configuration | `npm test`, `npm run evaluate`, `npm run release`, `npm run test:release` |
 
-## Models and tools
+## Original local build models and tools
 
 Codex, based on GPT-6, handled requirements interpretation, interaction design, implementation, test authoring, visual review, debugging and release preparation in one session. No delegated agents were used. The session did not expose a per-stage reasoning effort value or usage cost. No effort settings or costs are inferred.
 
@@ -153,4 +157,4 @@ Local tests used Node 26.13.1, npm 12.2.3, temporary SQLite databases and fictio
 
 ## Release limits
 
-The ZIP needs Node.js 22.13+ and uses local SQLite. Its sample role selector emulates the publishing and reading experiences. The ZIP provides no authentication or confidential access control. Reminders run while the app is active. Export an ICS file for external alarms. The [hosted PWA](https://noticewise.endlesshazelnut.chatgpt.site/) requires online sign-in and active enrollment to open a workspace.
+The ZIP needs Node.js 22.13+ and uses local SQLite. Its sample role selector emulates the publishing and reading experiences. The ZIP provides no authentication or confidential access control. Timed reminders run while the app is active. The hosted app also supports opt-in Web Push for publication events. Export an ICS file for external alarms. The [hosted PWA](https://noticewise.endlesshazelnut.chatgpt.site/) requires online sign-in and active enrollment to open a workspace.

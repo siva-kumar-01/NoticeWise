@@ -4,6 +4,10 @@
 
 NoticeWise is an installable academic notice board. Faculty can import a circular and check a suggested draft before publication. Students see notices for their department and year, compare revisions, add their own deadlines, and set reminders. The local release includes fictional sample data and requires no cloud credentials.
 
+**[Try the five-step demo](https://noticewise.endlesshazelnut.chatgpt.site/?demo=1)** · [Two-minute video](https://raw.githubusercontent.com/siva-kumar-01/NoticeWise/main/docs/media/noticewise-demo.mp4) · [Transcript](docs/media/TRANSCRIPT.md) · [Contest guide](docs/CONTEST.md) · [Architecture and data model](docs/ARCHITECTURE.md)
+
+In the demo, change the audience, complete an assignment, then apply an extension. The date moves from 12 to 15 April and the task reopens. Choose a one-day reminder to see when it would fire. No account is needed. All four students are fictional and reloading resets the exercise.
+
 ## [Open NoticeWise](https://noticewise.endlesshazelnut.chatgpt.site/)
 
 Select **Register**, choose Student or Faculty, and enter your first and last names, university, campus email, user ID and a new NoticeWise password. Students also choose a department and year. The [directory](docs/DIRECTORY.md) includes 1,400 Indian university entries searchable by name, state, AISHE code and common abbreviations.
@@ -35,7 +39,7 @@ The role switch below exists only in the unauthenticated local demonstration.
 
 Use the install option offered by a compatible browser on the production URL, or use Add to Home Screen on supported mobile browsers. The service worker caches assets, fonts and document parsers. The hosted app checks membership online at launch and keeps notice responses out of persistent storage. The local demo also stores its last notice snapshot for offline reading. Faculty publication requires the server. The client checks for updates every 20 seconds and on reconnection or return to the tab.
 
-The bell shows unread notices and upcoming reminders. System alerts require permission and an active app. **Add to calendar** downloads an ICS file with a display alarm for an external calendar. Re-import it if the due date changes. Calendar clients decide how to handle updates and alarms.
+The bell shows unread notices and upcoming reminders. On the hosted app, students and faculty can opt into **Background alerts** from the bell. While signed in, they can receive a generic push on publication or revision, including a shared reminder, even after closing the tab. Availability depends on browser support and notification permission. Timed deadline alerts still require an active app. **Add to calendar** downloads an ICS file with a display alarm for an external calendar. Re-import it if the due date changes. Calendar clients decide how to handle updates and alarms.
 
 ## Develop and verify
 
@@ -51,13 +55,15 @@ Development serves the React app on [port 5173](http://127.0.0.1:5173) and proxi
 ```sh
 npm test
 npm run evaluate
+npm run evaluate:field
 npm run release
 npm run build:site
+node tests/campus-smoke.mjs
 npm run test:release
 npm start
 ```
 
-With the server stopped or in another terminal, run `npx playwright install chromium` when Chromium is unavailable, then `npm run test:browser`. The test server uses its own database and port 4185. On Windows the tests will use a standard installed Chrome if present. Set `NOTICEWISE_BROWSER` to select another installed Playwright browser channel. The workflow in `.github/workflows/check.yml` runs the checks and packages an artifact on a configured GitHub repository.
+With the server stopped or in another terminal, run `npx playwright install chromium` when Chromium is unavailable, then `npm run test:browser` and `npm run audit:ui`. The test server uses its own database and port 4185. On Windows the tests will use a standard installed Chrome if present. Set `NOTICEWISE_BROWSER` to select another installed Playwright browser channel. The workflow in `.github/workflows/check.yml` runs the checks and packages an artifact on a configured GitHub repository.
 
 ## How it works
 

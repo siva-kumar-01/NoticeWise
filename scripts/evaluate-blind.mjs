@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { analyze } from '../src/analyze.mjs'
 import { parse } from 'chrono-node'
+const historical = process.argv.includes('--historical')
 const read = (name) => readFileSync('evaluation/' + name + '.json', 'utf8')
 const { task, low, high } = JSON.parse(read('effort'))
 const overlap = low.filter((x, i) => x[0] === high[i][0] && x[1] === high[i][1]).length
@@ -47,10 +48,14 @@ for (const name of ['holdout', 'field']) {
     naiveCategories,
     naiveDates,
   })
-  assert.ok(dates === rows.length && correct >= (name === 'field' ? 10 : 23), name + ' regression')
   console.log(
     'Misses [row, expected category, predicted category, expected day, predicted day]',
     JSON.stringify(failures),
   )
+  if (historical) {
+    assert.deepEqual([correct, dates, both], name === 'field' ? [10, 9, 9] : [23, 24, 22])
+  } else {
+    assert.ok(dates === rows.length && correct >= (name === 'field' ? 10 : 23), name + ' regression')
+  }
 }
 assert.equal(task.split(/\d+\. /).length > 12, true)
