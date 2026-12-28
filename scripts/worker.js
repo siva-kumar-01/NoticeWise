@@ -41,23 +41,33 @@ self.addEventListener('notificationclick', (event) => {
   )
 })
 self.addEventListener('push', (event) => {
-  let kind
+  let kind, testId
   try {
-    kind = event.data?.json()?.kind
+    const data = event.data?.json()
+    kind = data?.kind
+    testId = data?.testId
   } catch {
     kind = 'notice'
   }
   const body =
-    kind === 'revision'
-      ? 'A notice was revised. Open NoticeWise to check the changes.'
-      : kind === 'reminder'
-        ? 'A new campus reminder is available.'
-        : 'A new notice is available. Open NoticeWise to read it.'
+    kind === 'test'
+      ? 'Test notification received. Background alerts are working on this device.'
+      : kind === 'revision'
+        ? 'A notice was revised. Open NoticeWise to check the changes.'
+        : kind === 'reminder'
+          ? 'A new campus reminder is available.'
+          : 'A new notice is available. Open NoticeWise to read it.'
   event.waitUntil(
-    self.registration.showNotification('NoticeWise', {
-      body,
-      icon: '/icon-192.png',
-      tag: 'noticewise-update',
-    }),
+    (async () => {
+      await self.registration.showNotification('NoticeWise', {
+        body,
+        icon: '/icon-192.png',
+        tag: kind === 'test' ? 'noticewise-test' : 'noticewise-update',
+      })
+      if (kind === 'test' && testId) {
+        for (const client of await self.clients.matchAll({ type: 'window' }))
+          client.postMessage({ type: 'noticewise-test-received', testId })
+      }
+    })(),
   )
 })

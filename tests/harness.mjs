@@ -12,6 +12,13 @@ export async function withWorker(page, run, seed = false) {
   student['oai-authenticated-user-email'] = 'student@iitm.ac.in'
   student['oai-authenticated-user-id'] = 'local-student'
   let identity = {}
+  const tasks = new Set()
+  const ctx = {
+    waitUntil(task) {
+      tasks.add(task)
+      task.finally(() => tasks.delete(task))
+    },
+  }
   const server = createServer(async (req, res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
@@ -21,7 +28,7 @@ export async function withWorker(page, run, seed = false) {
       headers: { ...req.headers, ...identity },
       body,
     })
-    const response = await worker.fetch(request, env)
+    const response = await worker.fetch(request, env, ctx)
     res.writeHead(response.status, Object.fromEntries(response.headers))
     res.end(Buffer.from(await response.arrayBuffer()))
   })
@@ -40,6 +47,7 @@ export async function withWorker(page, run, seed = false) {
   } finally {
     server.closeAllConnections()
     server.close()
+    await Promise.allSettled(tasks)
     close()
   }
 }

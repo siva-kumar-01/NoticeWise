@@ -793,7 +793,28 @@ main.superPage {
   background: #f1faf6;
   border-radius: 14px;
   padding: 16px;
-  margin-bottom: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.devicePush.emailReminders {
+  background: white;
+  border-color: #dce4e3;
+}
+.emailReminders .pushActions:not(:empty) {
+  margin-top: 12px;
+}
+.reminderLink {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  max-width: 480px;
+  margin: 10vh auto;
+  padding: 28px;
+  background: white;
+  border-radius: 16px;
+}
+.reminderLink h1 {
+  font-size: 1.5rem;
 }
 .devicePush p,
 .devicePush [role='status']:not(:empty) {
@@ -801,7 +822,31 @@ main.superPage {
   color: #354e48;
   margin: 8px 0;
 }
-.devicePush .btn {
+.devicePush .check {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.devicePush .check input {
+  flex-shrink: 0;
+}
+.pushActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.pushActions button {
   min-height: 44px;
   white-space: normal;
+  font-size: 14px;
+}
+.devicePush [role='status']:not(:empty) {
+  margin: 8px 0 0;
+  border-top: 1px solid #cbdfd7;
+  padding-top: 12px;
+}
+@media (max-width: 540px) {
+  .pushActions button {
+    width: 100%;
+    justify-content: center;
+  }
 }

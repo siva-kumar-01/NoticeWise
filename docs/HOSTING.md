@@ -77,3 +77,5 @@ Use Node.js 22.13 or newer. Run `npm ci`, `npm test`, `npm run build`, `npm run 
 2. Keep the generated `.openai/hosting.json` with its own project ID, `"d1": "DB"` and `"r2": null` in that checkout. Omit the static directory. Keep deployment metadata and personal details out of the public repository.
 3. Set the Sites build script to `npm run build:site`. The builder produces `dist/server/index.js` and copies the deployment manifest and migrations. Preserve existing migrations and append schema changes in `drizzle/`.
 4. Publish through the Sites workflow. Check that all migrations applied and that campus profiles, accounts and sessions are available, then enable public access if desired. Verify that an anonymous request gets the login page and HTTP 401 for session, super admin, roster and feed requests. Pushing the public GitHub branch does not deploy the Site.
+
+See [notification operations](NOTIFICATIONS.md) for the per-device test, private Gmail sender, opt-in rules, scheduled checks and quota limits. Migration 0008 is required for email preferences. The mail sender stays disabled without its fingerprint.

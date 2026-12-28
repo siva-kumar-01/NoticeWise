@@ -92,6 +92,8 @@ async function changeMember(db, user, data, env) {
             .bind(...fields, principal, ...key),
         ]
     // Preserve the member's original author identity while issuing their first password.
+    if (member && (member.email !== email || member.role !== data.role))
+      queries.push(db.prepare('DELETE FROM email_reminders WHERE ' + where).bind(...key))
     queries.push(
       account
         ? db
@@ -126,6 +128,11 @@ export async function manage(env, user, data) {
       update,
       ...(data.action === 'disable'
         ? [
+            db
+              .prepare(
+                'DELETE FROM email_reminders WHERE membership IN (SELECT id FROM memberships WHERE university_id=? AND id=? AND admin=0)',
+              )
+              .bind(user.universityId, String(data.id)),
             db
               .prepare(
                 'DELETE FROM login_sessions WHERE account_id IN (SELECT a.id FROM accounts a JOIN memberships m ON m.id=a.membership WHERE m.university_id=? AND m.id=? AND m.admin=0)',

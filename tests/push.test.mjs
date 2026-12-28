@@ -13,7 +13,7 @@ function setup(t) {
   const { env, close } = fixture()
   t.after(close)
   env.NOTICEWISE_VAPID_JWK = JSON.stringify(keys())
-  const call = (i, input, patch = {}, path = 'push') =>
+  const call = (i, input, patch = {}, path = 'push', ctx) =>
     handle(
       new Request(origin + '/api/' + path, {
         method: input ? 'POST' : 'GET',
@@ -28,6 +28,8 @@ function setup(t) {
         body: input ? JSON.stringify(input) : undefined,
       }),
       env,
+      {},
+      ctx,
     )
   const sub = (i) => {
     const { x, y } = keys()
@@ -119,6 +121,86 @@ test('encrypted Web Push honors campus, audience, membership and session lifetim
   )
   assert.equal(seen.length, 4)
 })
+const probe = () => ({ action: 'test', testId: crypto.randomUUID(), delay: false })
+test('a test push can only target this signed-in device, even across sessions of one account', async (t) => {
+  const { env, call, sub } = setup(t)
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.headers['content-encoding'], 'aes128gcm')
+    assert.equal(init.headers.ttl, '60')
+    sent.push(url)
+    return new Response(null, { status: 201 })
+  })
+  assert.equal((await call(null, probe())).status, 401)
+  assert.equal((await call(1, probe())).status, 403)
+  assert.equal((await call(2, probe(), { origin: 'https://other.test' })).status, 403)
+  assert.deepEqual(await (await call(2, probe())).json(), { active: false })
+  for (const i of [2, 3, 5]) await call(i, sub(i))
+  await env.DB.prepare("UPDATE login_sessions SET account_id='test2' WHERE account_id='test5'")
+    .bind()
+    .run()
+  assert.equal((await call(2, { ...probe(), endpoint: sub(3).endpoint })).status, 400)
+  assert.equal((await call(2, { ...probe(), testId: 'Hello' })).status, 400)
+  assert.equal((await call(2, probe(), { 'x-noticewise-membership': 'm3' })).status, 403)
+  for (const i of [2, 3]) assert.deepEqual(await (await call(i, probe())).json(), { accepted: true })
+  assert.deepEqual(sent, [sub(2).endpoint, sub(3).endpoint])
+  for (let i = 0; i < 4; i++) assert.equal((await call(2, probe())).status, 200)
+  assert.equal((await call(2, probe())).status, 429)
+  assert.equal(sent.length, 6)
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM notice_versions').first()).n, 0)
+  await env.DB.prepare("UPDATE login_sessions SET expires=1 WHERE account_id='test2'").bind().run()
+  assert.equal((await call(2, probe())).status, 401)
+})
+test('failed tests report relay rejection, preserve transient subscriptions and retire stale ones', async (t) => {
+  const { call, sub } = setup(t)
+  await call(2, sub(2))
+  let response
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (!response) throw Error('offline')
+    return new Response(null, { status: response })
+  })
+  for (response of [0, 503, 401]) {
+    assert.deepEqual(await (await call(2, probe())).json(), { accepted: false })
+    assert.equal((await (await call(2)).json()).active, true)
+  }
+  response = 410
+  assert.deepEqual(await (await call(2, probe())).json(), { active: false })
+  assert.equal((await (await call(2)).json()).active, false)
+})
+test('delayed tests honor opt-out, logout, changed device and disabled membership before dispatch', async (t) => {
+  const { call, sub, env } = setup(t)
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    sent.push(url)
+    return new Response(null, { status: 201 })
+  })
+  let release, task
+  t.mock.method(globalThis, 'setTimeout', (fn, delay) => {
+    assert.equal(delay, 10000)
+    release = fn
+  })
+  const ctx = {
+    waitUntil: (p) => {
+      task = p
+    },
+  }
+  for (const [i, change] of [
+    [2, () => {}],
+    [2, () => call(2, { action: 'remove' })],
+    [2, () => call(2, sub(7))],
+    [3, () => call(3, {}, {}, 'auth/logout')],
+    [5, () => env.DB.prepare("UPDATE memberships SET active=0 WHERE id='m5'").bind().run()],
+  ]) {
+    await call(i, sub(i))
+    const reply = await call(i, { ...probe(), delay: true }, {}, 'push', ctx)
+    assert.deepEqual(await reply.json(), { scheduled: true })
+    await change()
+    release()
+    await task
+    assert.deepEqual(sent, [sub(2).endpoint])
+  }
+})
 test('a delivered push shows only generic text and opens the application, even without a tab', async () => {
   const handlers = {},
     messages = [],
@@ -129,7 +211,7 @@ test('a delivered push shows only generic text and opens the application, even w
     clients: { matchAll: async () => [], openWindow: (u) => opened.push(u) },
   }
   runInNewContext(readFileSync('scripts/worker.js', 'utf8'), { self })
-  for (const kind of ['notice', 'revision', 'reminder']) {
+  for (const kind of ['notice', 'revision', 'reminder', 'test']) {
     let task
     handlers.push({
       data: { json: () => ({ kind, title: 'Do not show' }) },
@@ -139,7 +221,9 @@ test('a delivered push shows only generic text and opens the application, even w
     })
     await task
   }
-  assert.equal(messages.length, 3)
+  assert.equal(messages.length, 4)
+  assert.equal(messages[3][1].tag, 'noticewise-test')
+  assert.match(messages[3][1].body, /Test notification/)
   assert.ok(!JSON.stringify(messages).includes('Do not show'))
   assert.match(messages[1][1].body, /revised/)
   let pending

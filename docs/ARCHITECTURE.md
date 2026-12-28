@@ -35,6 +35,10 @@ The dashed path shows the [opt-in Web Push delivery](../hosted/push.mjs). After 
 
 ## Which data crosses the device boundary?
 
+The [self-test](NOTIFICATIONS.md) uses only the opted-in session's subscription. A test ID links service worker receipt to the originating panel. A delayed send rechecks the session and membership. It never creates a notice.
+
+For email, [migration 0008](../drizzle/0008_email_reminders.sql) adds one preference per enrolled member and read/completion state keyed by membership and notice. The [worker](../hosted/email.mjs) checks campus access and the current publication before accepting progress. A [private sender](../scripts/NoticeWiseMail.gs) pulls a single address and a fixed message instruction per claim. No campus data can be retrieved with an email confirmation link. Removing the preference cascades to progress records. [Setup and limits](NOTIFICATIONS.md#connect-the-dedicated-gmail-account).
+
 | Mode | Notice storage and access |
 | --- | --- |
 | Hosted workspace | Public sign-in and directory. Launch requires an online session check. The Worker serves authorized notice data from D1 with `private, no-store`. The browser holds that feed in memory. |

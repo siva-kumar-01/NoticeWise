@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DevicePush } from './push'
+import { EmailReminders, ReminderLink, useEmailReminders } from './email'
 import {
   LayoutDashboard,
   Megaphone,
@@ -195,6 +196,7 @@ function App({ account }: { account?: Session }) {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setMessage(''), 3500)
   }, [])
+  const reminders = useEmailReminders(account, toast)
   const refresh = useCallback(async () => {
     const number = ++request.current
     try {
@@ -320,6 +322,18 @@ function App({ account }: { account?: Session }) {
     setStates((s) => ({ ...s, ...changes }))
   }, [notices, personal, states, profile, now, faculty, bell, toast])
   function update(id: string, fields: State) {
+    if (account && bell && (fields.read !== undefined || fields.done !== undefined)) {
+      const notice = notices.find((n) => n.id === id && (!faculty || n.incoming))
+      if (notice)
+        reminders.sync([
+          {
+            id,
+            version: notice.version,
+            read: fields.read === notice.version || undefined,
+            done: fields.done === undefined ? undefined : fields.done === notice.due,
+          },
+        ])
+    }
     setStates((prev) => ({ ...prev, [id]: { ...prev[id], ...fields } }))
   }
   function navigate(next: string, cat = 'All', label = 'All') {
@@ -406,6 +420,9 @@ function App({ account }: { account?: Session }) {
     toast('Personal deadline removed')
   }
   function readAll() {
+    reminders.sync(
+      inbox.filter((n) => !n.personal).map((n) => ({ id: n.id, version: n.version, read: true })),
+    )
     const next = { ...states }
     for (const n of inbox) next[n.id] = { ...next[n.id], read: n.version }
     setStates(next)
@@ -1016,6 +1033,14 @@ function App({ account }: { account?: Session }) {
         <Modal title="Notifications" close={close}>
           <div className="dialogBody notifications">
             {hosted && account && <DevicePush account={account} />}
+            {hosted && account && (
+              <EmailReminders
+                email={account.email}
+                reminders={reminders}
+                inbox={inbox}
+                states={states}
+              />
+            )}
             {alerts.length > 0 && (
               <>
                 <h3>Due soon</h3>
@@ -1071,8 +1096,11 @@ function App({ account }: { account?: Session }) {
 }
 const Tour = lazy(() => import('./tour'))
 const demo = new URLSearchParams(location.search).get('demo') === '1'
+const reminderLink = hosted && /^#reminders\/(confirm|stop)\/([0-9a-f-]{36})$/.exec(location.hash)
 createRoot(document.getElementById('root')!).render(
-  demo ? (
+  reminderLink ? (
+    <ReminderLink action={reminderLink[1]} token={reminderLink[2]} />
+  ) : demo ? (
     <Suspense fallback={<p role="status">Opening the interactive demo…</p>}>
       <Tour />
     </Suspense>

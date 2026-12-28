@@ -1,5 +1,9 @@
 # NoticeWise contest guide
 
+**New delivery evidence** · [Real desktop Web Push check](NOTIFICATIONS.md#observed-desktop-delivery) · [Notification receipt](screens/push-received.png) · [Closed-tab timestamps](screens/push-run.json) · [Email eligibility tests](../tests/email.test.mjs)
+
+The later Chrome check supplements the original simulated relay checks below. The separate Gmail integration was exercised with a simulated sender. The submitted evidence PDF is unchanged.
+
 [Try it without an account](https://noticewise.endlesshazelnut.chatgpt.site/?demo=1) · [Watch the two-minute video](https://raw.githubusercontent.com/siva-kumar-01/NoticeWise/main/docs/media/noticewise-demo.mp4) · [Read the transcript](media/TRANSCRIPT.md) · [Inspect the architecture](ARCHITECTURE.md) · [See the build history](EVIDENCE.md)
 
 ## What happens to a completed task when the deadline moves?

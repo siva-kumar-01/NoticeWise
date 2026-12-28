@@ -7,6 +7,7 @@ import { authenticate, accountSession, checkCookie, changeSuperPassword } from '
 import { manageAdmins } from './super.mjs'
 import { publicDirectory, profiles } from './directory.mjs'
 import { subscription, sendUpdates } from './push.mjs'
+import { emailPreferences, emailLink, dispatchMail } from './email.mjs'
 const privateHeaders = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -53,6 +54,11 @@ export async function handle(request, env, assets = {}, ctx) {
   try {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) {
+      if (url.pathname === '/api/reminders/run' && request.method === 'POST') {
+        return json(await dispatchMail(env, request))
+      }
+      if (url.pathname === '/api/reminders/link' && request.method === 'POST')
+        return json(await emailLink(env.DB, await body(request, url)))
       if (url.pathname === '/api/directory' && request.method === 'GET') {
         const links = (await env.DB.prepare('SELECT code,domain FROM ' + profiles).all()).results
         const configured = new Map(links.map((p) => [p.code, p.domain]))
@@ -84,6 +90,14 @@ export async function handle(request, env, assets = {}, ctx) {
       }
       if (!user.membership || request.headers.get('x-noticewise-membership') !== user.membership)
         invalid('Sign in again.', 403)
+      if (url.pathname === '/api/email' && ['GET', 'POST'].includes(request.method))
+        return json(
+          await emailPreferences(
+            env,
+            user,
+            request.method === 'GET' ? undefined : await body(request, url),
+          ),
+        )
       if (url.pathname === '/api/push' && ['GET', 'POST'].includes(request.method)) {
         return json(
           await subscription(
@@ -91,6 +105,7 @@ export async function handle(request, env, assets = {}, ctx) {
             env,
             user,
             request.method === 'GET' ? undefined : await body(request, url),
+            ctx,
           ),
         )
       }

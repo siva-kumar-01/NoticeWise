@@ -88,7 +88,7 @@ export async function accountSession(request, db) {
   }
 }
 
-async function throttle(db, key, max) {
+export async function throttle(db, key, max) {
   const now = Date.now()
   const count = await db
     .prepare(

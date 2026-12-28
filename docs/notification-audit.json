@@ -1,0 +1,187 @@
+{
+  "version": "159.0.8154.113",
+  "size": 111147,
+  "timings": [
+    {
+      "ready": 533,
+      "fcp": 416,
+      "load": 253
+    },
+    {
+      "ready": 537,
+      "fcp": 420,
+      "load": 253
+    },
+    {
+      "ready": 540,
+      "fcp": 388,
+      "load": 232
+    },
+    {
+      "ready": 676,
+      "fcp": 476,
+      "load": 222
+    },
+    {
+      "ready": 524,
+      "fcp": 356,
+      "load": 214
+    }
+  ],
+  "results": [
+    {
+      "screen": "390 sign-in",
+      "violations": [],
+      "overflow": false,
+      "passes": 24,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "390 university search",
+      "violations": [],
+      "overflow": false,
+      "passes": 28,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "390 faculty registration",
+      "violations": [],
+      "overflow": false,
+      "passes": 25,
+      "incomplete": [
+        "aria-prohibited-attr"
+      ]
+    },
+    {
+      "screen": "390 demo start",
+      "violations": [],
+      "overflow": false,
+      "passes": 13,
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "390 targeting",
+      "violations": [],
+      "overflow": false,
+      "passes": 18,
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "390 revised deadline",
+      "violations": [],
+      "overflow": false,
+      "passes": 18,
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "390 university admin",
+      "violations": [],
+      "overflow": false,
+      "passes": 18,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "390 notification settings",
+      "violations": [],
+      "overflow": false,
+      "passes": 18,
+      "incomplete": []
+    },
+    {
+      "screen": "1440 sign-in",
+      "violations": [],
+      "overflow": false,
+      "passes": 24,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "1440 university search",
+      "violations": [],
+      "overflow": false,
+      "passes": 28,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "1440 faculty registration",
+      "violations": [],
+      "overflow": false,
+      "passes": 25,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "1440 demo start",
+      "violations": [],
+      "overflow": false,
+      "passes": 20,
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "1440 targeting",
+      "violations": [],
+      "overflow": false,
+      "passes": 25,
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "1440 revised deadline",
+      "violations": [],
+      "overflow": false,
+      "passes": 25,
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "1440 university admin",
+      "violations": [],
+      "overflow": false,
+      "passes": 19,
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "screen": "member management",
+      "violations": [],
+      "overflow": false,
+      "passes": 14,
+      "incomplete": []
+    },
+    {
+      "screen": "1440 notification settings",
+      "violations": [],
+      "overflow": false,
+      "passes": 17,
+      "incomplete": []
+    }
+  ]
+}

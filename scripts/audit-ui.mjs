@@ -2,6 +2,7 @@ import { chromium } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { existsSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import { generateKeyPairSync } from 'node:crypto'
 import { withWorker } from '../tests/harness.mjs'
 const browser = await chromium.launch({
   channel:
@@ -80,6 +81,31 @@ try {
         }
       },
       'browser',
+    )
+    await withWorker(
+      page,
+      async ({ env, setIdentity }) => {
+        env.NOTICEWISE_VAPID_JWK = JSON.stringify(
+          generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ format: 'jwk' }),
+        )
+        env.NOTICEWISE_MAIL_TOKEN_SHA256 = 'c'.repeat(64)
+        setIdentity({ 'x-noticewise-session': '2'.repeat(64) })
+        await page.addInitScript(() => {
+          Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+          PushManager.prototype.getSubscription = async () => ({})
+        })
+        await env.DB.prepare(
+          "INSERT INTO push_subscriptions SELECT digest,'https://fcm.googleapis.com/fcm/send/audit','unused','unused' FROM login_sessions WHERE account_id='test2'",
+        )
+          .bind()
+          .run()
+        await page.reload()
+        await page.getByRole('button', { name: 'Notifications', exact: true }).click()
+        await page.getByRole('button', { name: 'Send Test Notification' }).waitFor()
+        await page.getByRole('button', { name: 'Enable email reminders' }).waitFor()
+        await measure(page, width + ' notification settings')
+      },
+      true,
     )
     await context.close()
   }

@@ -10,6 +10,8 @@ In the demo, change the audience, complete an assignment, then apply an extensio
 
 ## [Open NoticeWise](https://noticewise.endlesshazelnut.chatgpt.site/)
 
+**Test your device** from the notification bell after signing in. Choose **Enable background alerts** and **Send Test Notification**. The optional ten-second delay lets you close the tab before delivery. [See the screenshots, actual Chrome receipt timestamps and email reminder setup](docs/NOTIFICATIONS.md).
+
 Select **Register**, choose Student or Faculty, and enter your first and last names, university, campus email, user ID and a new NoticeWise password. Students also choose a department and year. The [directory](docs/DIRECTORY.md) includes 1,400 Indian university entries searchable by name, state, AISHE code and common abbreviations.
 
 After registration, sign in immediately with your user ID and password. NoticeWise opens the dashboard for your account. **Email ownership, affiliation and role are currently unverified.** Anyone who enters an available address matching the university domain can register as a student or faculty member. Use this version for non-sensitive information only.

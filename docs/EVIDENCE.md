@@ -4,6 +4,22 @@
 
 The contest update records the paired Codex effort trial, held-out examples, first-run misses and fixes, browser audits, push delivery checks and release tests. The entries below describe earlier builds in chronological order. Model and delegation notes apply to the indicated stage.
 
+## Notification update · 28 December 2026
+
+The owner requested a way to test a single device without notifying a class, then requested reminders for unfinished activities. This update adds a session-scoped push test, an optional ten-second delay, a separate mailbox opt-in and a private Gmail sender. The reminder service evaluates India calendar days 1, 3, 5, 7 and 10. Sign-in rules remain unchanged.
+
+| Evidence | Observed result |
+| --- | --- |
+| [Desktop receipt](screens/push-received.png), [narrow layout](screens/push-scheduled.png), [Chrome timestamps](screens/push-run.json) | The first attempt timed out registering a subscription. A fresh, isolated Chrome profile with more time for registration received a real encrypted push. The final check found a second notification timestamped 10.399 seconds after the last app tab closed, before reopening. The local Worker used fictional accounts. |
+| [Gmail sender](../scripts/NoticeWiseMail.gs), [schedule and audience tests](../tests/email.test.mjs), [faculty preferences](screens/email-preferences.png) | The controlled sender exercised opt-in, opt-out, per-member aggregation, day selection, completion, revised deadlines, duplicate claims and sender quota. The screenshot uses a fictional mailbox. Live Gmail authorization and delivery are pending. |
+| `npm ci`, `npm test`, `npm run release`, `npm run test:release`, `npm start` | 48 tests passed. The extracted ZIP served the app, API and production assets. A separate startup check returned 200 for both the HTML and the notice feed. |
+| `npm run build:site`, `node tests/campus-smoke.mjs`, `npm run test:browser` | All 61 Worker requests passed across two campuses. An ambiguous test locator matched both the Close button and the new delay label. The corrected exact button locator passed in the complete 12-test Chrome run. |
+| `npm run audit:ui` · [results](notification-audit.json) | 17 views including both notification widths returned no automated axe violations or horizontal overflow. Manual accessibility review remains valuable. |
+| `npm run evaluate`, `npm run evaluate:field` | 15/15 category and 5/5 date examples. The frozen holdout still has two category misses, 23/25 categories, 25/25 dates. All 10 field examples matched. |
+| Sites version 9 | The deployment and test Worker bundles matched by SHA-256. Entry and tour returned 200. All 20 non-HTML assets matched. The directory exposed 1,400 distinct codes. Nine signed-out checks returned 401, including the email, sender and push routes. |
+
+Codex used GPT-6 for this follow-up. The run combined local code inspection, Playwright, Chrome push receipt checks, Node tests, provider documentation, Git and the Sites workflow. No model comparison, reasoning-effort setting, token count or phone test is claimed for this update. This repository supplement leaves the original PDF intact. [Reproduction and rollout instructions](NOTIFICATIONS.md).
+
 ## Original local release · 25 December 2026
 
 A changed submission deadline can leave a student tracking an obsolete task. This build uses one ID per announcement, an immutable history and a completion state tied to the current due date. A later due date reopens the task and allows a new reminder. A spelling correction makes the notice unread again without reopening a completed task.
