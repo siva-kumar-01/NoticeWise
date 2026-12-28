@@ -39,7 +39,13 @@ export async function emailLink(db, input) {
 export async function emailPreferences(env, user, data) {
   if (user.admin || !user.membership) invalid('Access denied.', 403)
   const db = env.DB
-  const available = configured(env) && mailAddress.test(user.email)
+  const available =
+    configured(env) &&
+    mailAddress.test(user.email) &&
+    !!(await db
+      .prepare('SELECT 1 FROM email_sender_health WHERE id=1 AND last_poll>?')
+      .bind(Date.now() - 45 * 60000)
+      .first())
   if (data?.action === 'stop') {
     await db.prepare('DELETE FROM email_reminders WHERE membership=?').bind(user.membership).run()
     return { available, status: 'off' }
@@ -135,6 +141,18 @@ export async function dispatchMail(env, request, time = Date.now()) {
   )
     invalid('Sender authentication required.', 401)
   const db = env.DB
+  // A connection check must never claim an actual recipient or mark a trigger healthy.
+  const check = request.headers.get('x-noticewise-check')
+  if (check !== null) {
+    if (check !== 'self') invalid('Unknown sender check.')
+    return { action: 'test', days: milestones }
+  }
+  await db
+    .prepare(
+      'INSERT INTO email_sender_health(id,last_poll) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET last_poll=excluded.last_poll WHERE last_poll<?',
+    )
+    .bind(Date.now(), Date.now() - 60000)
+    .run()
   const today = indiaDay(time)
   const morning = (time + 330 * 60000) % day >= 9 * 3600000
   const { results } = await db

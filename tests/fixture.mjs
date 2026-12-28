@@ -15,6 +15,7 @@ export function fixture(seed = true) {
   sqlite.exec(readFileSync('drizzle/0006_campus_registrations.sql', 'utf8'))
   sqlite.exec(readFileSync('drizzle/0007_push.sql', 'utf8'))
   sqlite.exec(readFileSync('drizzle/0008_email_reminders.sql', 'utf8'))
+  sqlite.exec(readFileSync('drizzle/0009_sender.sql', 'utf8'))
   if (seed)
     sqlite.exec(`
     INSERT INTO universities VALUES ('north','North University'), ('south','South University');

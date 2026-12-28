@@ -13,6 +13,7 @@ const start = Date.parse('2026-01-10T05:00:00Z')
 function setup(t) {
   const { env, close } = fixture()
   t.after(close)
+  env.DB.prepare('INSERT INTO email_sender_health VALUES(1,?)').bind(Date.now()).run()
   const key = crypto.randomUUID()
   env.NOTICEWISE_MAIL_TOKEN_SHA256 = createHash('sha256').update(key).digest('hex')
   const sender = new Request(origin + '/api/reminders/run', {
@@ -67,6 +68,19 @@ function setup(t) {
     call(i, { action: 'progress', changes: [{ id: n.id, version: n.version, ...change }] })
   return { call, tick, enable, env, sender, add, update }
 }
+test('a private sender check never claims a queued recipient and stale polls stop new opt-ins', async (t) => {
+  const { env, call, sender } = setup(t)
+  await call(2, { action: 'start' })
+  await env.DB.prepare('UPDATE email_sender_health SET last_poll=0').bind().run()
+  const check = new Request(sender)
+  check.headers.set('x-noticewise-check', 'self')
+  assert.deepEqual(await (await handle(check, env)).json(), { action: 'test', days: [1, 3, 5, 7, 10] })
+  assert.equal((await (await call(3)).json()).available, false)
+  assert.equal((await call(3, { action: 'start' })).status, 400)
+  assert.equal((await call(3, {}, 'reminders/run', { 'x-noticewise-check': 'self' })).status, 401)
+  assert.equal((await (await handle(sender, env)).json()).to, 'student@example.test')
+  assert.equal((await (await call(3)).json()).available, true)
+})
 test('email opt-in has its own consent, sender authentication, origin and session checks', async (t) => {
   const { call, sender, env } = setup(t)
   const on = { action: 'start', email: 'unrelated@example.test' }
@@ -200,4 +214,50 @@ test('private Apps Script checks quota, sends only fixed messages and releases i
   assert.match(delivered[0].body, /#reminders\/confirm\//)
   assert.match(delivered[1].body, /#reminders\/stop\//)
   assert.equal(delivered[1].name, 'NoticeWise')
+})
+
+test('the live check addresses the script owner only and trigger setup is repeatable', () => {
+  const sent = [],
+    triggers = [],
+    headers = []
+  const code = readFileSync('scripts/NoticeWiseMail.gs', 'utf8')
+  const context = {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => crypto.randomUUID() }) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'sender@example.test' }) },
+    UrlFetchApp: {
+      fetch: (_, options) => {
+        const check = options.headers['X-NoticeWise-Check']
+        headers.push(check)
+        return {
+          getResponseCode: () => 200,
+          getContentText: () =>
+            JSON.stringify(check ? { action: 'test', days: [1, 3, 5, 7, 10] } : { more: false }),
+        }
+      },
+    },
+    MailApp: { sendEmail: (msg) => sent.push(msg), getRemainingDailyQuota: () => 10 },
+    ScriptApp: {
+      getProjectTriggers: () => triggers,
+      newTrigger: (handler) => ({
+        timeBased: () => ({
+          everyMinutes: (n) => ({
+            create: () => {
+              assert.equal(n, 10)
+              triggers.push({ getHandlerFunction: () => handler })
+            },
+          }),
+        }),
+      }),
+    },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+  }
+  runInNewContext(code + '\ntestNoticeWise();startNoticeWise();startNoticeWise()', context)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, 'sender@example.test')
+  assert.match(sent[0].body, /1, 3, 5, 7, 10/)
+  assert.deepEqual(headers, ['self', 'self', undefined, 'self', undefined])
+  assert.equal(triggers.length, 1)
+  context.UrlFetchApp.fetch = () => ({ getResponseCode: () => 403 })
+  assert.throws(() => runInNewContext(code + '\ntestNoticeWise()', { ...context }), /HTTP 403/)
+  assert.equal(sent.length, 1)
 })

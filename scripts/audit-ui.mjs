@@ -89,6 +89,7 @@ try {
           generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ format: 'jwk' }),
         )
         env.NOTICEWISE_MAIL_TOKEN_SHA256 = 'c'.repeat(64)
+        await env.DB.prepare('INSERT INTO email_sender_health VALUES(1,?)').bind(Date.now()).run()
         setIdentity({ 'x-noticewise-session': '2'.repeat(64) })
         await page.addInitScript(() => {
           Object.defineProperty(Notification, 'permission', { get: () => 'granted' })

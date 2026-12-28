@@ -85,8 +85,8 @@ export function EmailReminders({
     <section className="devicePush emailReminders">
       <h3>University email reminders</h3>
       <p>
-        One email on days 1, 3, 5, 7 and 10 after a notice or revision, only for unread notices or
-        unfinished tasks.
+        One email after 9 am IST on days 1, 3, 5, 7 and 10 after a notice or revision, only for unread
+        notices or unfinished tasks.
       </p>
       <div role="status">
         {!value
@@ -94,9 +94,11 @@ export function EmailReminders({
             ? ''
             : 'Checking email preferences…'
           : !value.available
-            ? 'Email delivery is waiting for sender setup.'
+            ? 'Email reminders are temporarily unavailable. Please try again later.'
             : pending
-              ? 'Check ' + email + ' for the opt-in link. It expires in 24 hours.'
+              ? 'Check ' +
+                email +
+                ' for the opt-in link. Allow about 10 minutes. It expires in 24 hours.'
               : active
                 ? 'Reminders are on for ' + email + '.'
                 : 'Send an opt-in link to ' + email + '. Signing in stays the same.'}

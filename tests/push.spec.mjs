@@ -99,6 +99,7 @@ test('faculty can enable and stop email reminders without changing their sign-in
       env.NOTICEWISE_MAIL_TOKEN_SHA256 = createHash('sha256').update(sender).digest('hex')
       setIdentity({ 'x-noticewise-session': '3'.repeat(64) })
       const root = page.url()
+      await page.request.post(root + 'api/reminders/run', { headers: { 'x-noticewise-mail': sender } })
       await page.reload()
       const click = (name) => page.getByRole('button', { name, exact: true }).click()
       await click('Notifications')
